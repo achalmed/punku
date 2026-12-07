@@ -92,7 +92,10 @@ function IconoConEstado({ que, etiqueta, alTocar, children }: {
   // `exito` y no `ok`: ese nombre no existe en la paleta y el distintivo salía sin color (visto en pantalla, 2026-12-07).
   const color = que.senal === 'falta' ? PALETA.aviso : que.senal === 'hecho' ? PALETA.exito : PALETA.acento
   const icono = (
-    <IconButton size="small" onClick={alTocar} aria-label={que.senal === 'calla' ? etiqueta : `${etiqueta}: ${que.texto}`}
+    // Quien no ve el icono oye SOLO lo que hace (2026-12-07, visto en el navegador): juntar la etiqueta base con el
+    // estado daba «Crear tarea: Tarea hecha» y «Agendar: En la agenda el 11/12/2026», que se contradicen —la tecla
+    // abre lo que ya existe, no crea nada—. El texto del globo ya dice qué hay Y a dónde lleva: basta con él.
+    <IconButton size="small" onClick={alTocar} aria-label={que.senal === 'calla' ? etiqueta : que.texto}
       sx={{ border: '1px solid', borderColor: que.senal === 'calla' ? 'divider' : color,
             color: que.senal === 'calla' ? undefined : color }}>
       {children}
