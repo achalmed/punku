@@ -195,6 +195,28 @@ async def recalcular_todo(aplicar: bool = False) -> dict:
     return {"aplicado": aplicar, "revisados": len(filas), "cambios": cambios}
 
 
+def resumen_de(revisados: int, cambios: list[dict], aplicado: bool = False) -> str:
+    """La línea que se lee ANTES de decidir si se aplica. Pura, y por eso probada (tests/test_atencion.py).
+
+    Dejan de estar por atender solo los que ESTABAN en «sí» y pasan a «no». Contar todos los que terminan en «no»
+    metía también a los que ya estaban en «no» y solo cambian de razón, y daba casi el doble: el 2026-12-07, sobre los
+    327 recibidos, decía «107 dejan de estar por atender» cuando eran 59. Ese número decide un cambio masivo, así que
+    dice cada cosa por su nombre y nunca las suma.
+    """
+    abiertos = [c for c in cambios if c["estado"] in ("nueva", "en_atencion")]
+    salen = sum(1 for c in abiertos if c["antes"] and not c["despues"])
+    entran = sum(1 for c in abiertos if not c["antes"] and c["despues"])
+    solo_razon = sum(1 for c in abiertos if bool(c["antes"]) == bool(c["despues"]))
+    partes = [f"{salen} dejan de estar por atender"]
+    if entran:
+        partes.append(f"{entran} pasan a estarlo")
+    if solo_razon:
+        partes.append(f"{solo_razon} solo cambian de razón")
+    cabeza = "Aplicado" if aplicado else "Simulación"
+    return (f"{cabeza}: {revisados} revisados, {len(cambios)} cambian "
+            f"({len(abiertos)} abiertos: {'; '.join(partes)}).")
+
+
 def _main() -> None:
     import argparse
     import asyncio
@@ -203,9 +225,7 @@ def _main() -> None:
     p.add_argument("--aplicar", action="store_true", help="escribe el resultado (sin esto, solo lo muestra)")
     a = p.parse_args()
     r = asyncio.run(recalcular_todo(a.aplicar))
-    abiertos = [c for c in r["cambios"] if c["estado"] in ("nueva", "en_atencion")]
-    print(f"{'Aplicado' if r['aplicado'] else 'Simulación'}: {r['revisados']} revisados, {len(r['cambios'])} cambian "
-          f"({len(abiertos)} abiertos: {sum(1 for c in abiertos if not c['despues'])} dejan de estar por atender).")
+    print(resumen_de(r["revisados"], r["cambios"], r["aplicado"]))
     for c in r["cambios"]:
         print(f"  {c['id']:6}  {c['estado']:12} {'sí' if c['antes'] else 'no'} → {'sí' if c['despues'] else 'no'}  {c['razon']}")
 

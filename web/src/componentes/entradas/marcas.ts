@@ -49,7 +49,7 @@ const CALLA_TAREA: Indicativo = { senal: 'calla', texto: 'Crear tarea', cuantos:
 export const deLaAgenda = (f: ParaMarcas): Indicativo => {
   const a = f.vinculado?.agenda
   if (!a) return CALLA_AGENDA
-  if (a.fecha || a.confirmado) {
+  if (a.fecha || a.confirmado || a.id) {
     const cuando = dia(a.fecha)
     const que = cuando ? `En la agenda el ${cuando}` : 'En la agenda'
     const como = a.confirmado ? 'confirmada' : 'con la fecha propuesta, sin confirmar'

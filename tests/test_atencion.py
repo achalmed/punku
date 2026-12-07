@@ -129,3 +129,25 @@ def test_lo_que_no_hay_que_hacer_no_vence_y_dice_lo_mismo():
         assert nada is True
         assert a.vence_sin_respuesta(requiere=True, atencion=atencion, accion_requerida=extra.get("accion_requerida"),
                                      agendada=agendada) == (False, porque)
+
+
+def test_el_resumen_no_cuenta_de_mas_lo_que_sale_de_la_cifra():
+    """El número que se lee ANTES de aplicar un cambio masivo (2026-12-07): decía 107 donde eran 59."""
+    cambios = [
+        {"id": 1, "estado": "nueva", "antes": True, "despues": False, "razon": "Es para conocimiento"},
+        {"id": 2, "estado": "en_atencion", "antes": True, "despues": False, "razon": "Ya está en la agenda"},
+        # Ya estaba en «no»: solo le cambia la razón, así que NO sale de la cifra; contarlo la inflaba.
+        {"id": 3, "estado": "nueva", "antes": False, "despues": False, "razon": "Es para conocimiento"},
+        # Cerrado: cambia, pero la cifra solo mira lo abierto.
+        {"id": 4, "estado": "archivada", "antes": True, "despues": False, "razon": "El evento ya pasó"},
+    ]
+    linea = a.resumen_de(327, cambios)
+    assert linea == ("Simulación: 327 revisados, 4 cambian "
+                     "(3 abiertos: 2 dejan de estar por atender; 1 solo cambian de razón).")
+    # Sin nadie que solo cambie de razón, esa parte no se dice.
+    assert "solo cambian de razón" not in a.resumen_de(10, cambios[:2])
+    # Y si alguno PASA a requerir atención, se dice aparte: nunca se suma con los que salen.
+    entra = [{"id": 5, "estado": "nueva", "antes": False, "despues": True, "razon": "Pide algo al despacho"}]
+    linea2 = a.resumen_de(10, cambios[:1] + entra, aplicado=True)
+    assert linea2.startswith("Aplicado:")
+    assert "1 dejan de estar por atender; 1 pasan a estarlo" in linea2

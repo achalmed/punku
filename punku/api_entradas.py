@@ -3444,12 +3444,23 @@ async def aplicar_cambio(sesion: AsyncSession, e: Entrada, datos: dict, usuario,
         setattr(e, k, valor_de_cambio(k, v))
     if estado:
         _texto_valido(estado, svc.ESTADOS, "Estado")
+        cerrado_antes = e.estado not in svc.ESTADOS_ABIERTOS
         if estado == "archivada" and e.estado != "archivada":
             e.archivada_en = datetime.now(timezone.utc)
         if estado == "respondida" and e.estado != "respondida":
             e.respondida_en = datetime.now(timezone.utc)
         estado_antes, e.estado = e.estado, estado
         svc.anunciar_archivada(sesion, e, estado_antes, usuario.id)   # «Atendidos · Para conocimiento» (2026-11-09)
+        # Cerrar o volver a abrir POR AQUÍ tiene que hacer lo mismo que «Archivar» y «Reabrir», que son el camino de
+        # siempre (2026-12-07: las tres fases de la ficha pasan por este PUT, y antes de ellas nadie cerraba desde la
+        # web sin usar aquellos botones). Lo que no se puede olvidar es el SEGUIMIENTO PÚBLICO de la mesa virtual: si
+        # no se dice ahí, el remitente sigue leyendo «En revisión» de un trámite ya atendido. Y al reabrir, las dos
+        # fechas de cierre se borran: un recibido abierto con `archivada_en` puesto miente a las cifras y al archivo.
+        if estado in svc.ESTADOS_ABIERTOS and cerrado_antes:
+            e.archivada_en = e.respondida_en = None
+            await _mesa_sigue(sesion, e, "en_revision", "reabierto", "", usuario)
+        elif estado == "archivada" and estado_antes != "archivada":
+            await _mesa_sigue(sesion, e, "archivado", "archivado", "", usuario)
     if e.responsable_id and e.responsable_id != responsable_antes:
         if e.estado == "nueva":
             e.estado = "en_atencion"

@@ -334,7 +334,10 @@ async def _agenda_de(origenes: list[str] | None) -> dict | None:
     except Exception:  # noqa: BLE001
         log.warning("No se pudo saber qué dice la Agenda de los vínculos %s.", origenes, exc_info=True)
         return None
-    if not fechas and not confirmado:
+    # Lo que manda es que HAYA un evento en pie, no que se le haya podido sacar la fecha (2026-12-07): uno que se
+    # repite, o uno sin fin, no da fecha aquí y antes salía como si no existiera —el icono decía «Falta agendar» de un
+    # recibido ya agendado—. Sin fecha, la ficha dice «En la agenda» a secas y lleva igual al evento.
+    if not cual:
         return {}
     return {"fecha": max(fechas) if fechas else "", "confirmado": confirmado, "id": cual}
 

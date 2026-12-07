@@ -6,6 +6,19 @@ estado: activo
 
 ## [Unreleased]
 
+- **Dos agujeros que salieron de revisar el lote a detalle** (2026-12-07, Edison: «revisar a detalle, por favor, y
+  soluciona»). Ninguno se veía en pantalla; los dos se encontraron leyendo el camino completo de lo que se acaba de
+  añadir, no la pantalla.
+  - **Cerrar desde la ficha no se lo decía al remitente.** Las tres fases escriben el estado por `PUT /{id}`, y ese
+    camino —a diferencia de los botones «Archivar» y «Reabrir», que nadie se salteaba antes— no tocaba el
+    SEGUIMIENTO PÚBLICO de la mesa virtual ni borraba las fechas de cierre. Un trámite marcado «Atendido» seguía
+    diciéndole «En revisión» al ciudadano que lo consulta, y uno devuelto a «Por atender» se quedaba con su fecha de
+    archivo puesta, mintiendo a las cifras. Ahora `aplicar_cambio` hace lo mismo que aquellos botones, y hay una
+    prueba que cae si se deshace.
+  - **Un evento que se repite salía como «Falta agendar».** El indicativo de la agenda se apoyaba en la fecha, y un
+    evento recurrente (o sin fin) no da fecha: el icono pedía agendar un recibido que YA estaba en la agenda. Lo que
+    manda ahora es que el evento exista; sin fecha, el globo dice «En la agenda» a secas y lleva igual al evento.
+
 - **«Por atender» contaba de más: 257 de 326** (2026-12-07, Edison: «estoy viendo que tenemos 257 por atender, ¿eso
   será verdad? Corroborar, por favor… es demasiado que tengamos esa cantidad»). Corroborado en la base: la cifra era
   exacta según la regla de entonces, pero la regla contaba cosas que nadie tiene que atender. De los 326 recibidos, 309
@@ -14,7 +27,14 @@ estado: activo
     (55 recibidos), lo que el análisis anota sin acción del despacho, y lo que pide agendar y YA está en la agenda
     (7 más). Son las MISMAS tres razones por las que un plazo vencido no se avisa: hasta hoy solo las miraba el aviso
     de vencidos, así que la cifra y el aviso decían cosas distintas del mismo documento. Ahora es una sola regla, y
-    «Requiere atención: Sí» de una persona sigue mandando sobre ella. En conjunto, 62 menos.
+    «Requiere atención: Sí» de una persona sigue mandando sobre ella. **Medido en la base al cerrar el día: la cifra
+    es 199 de 327** (llegó un recibido más), y de las tres razones no queda ninguna sin aplicar —cero agendados que
+    sigan contando, y el único «para conocimiento» que queda lo marcó una persona a mano, que es lo que debe pasar—.
+  - **El número que se lee antes de aplicar el cambio masivo decía casi el doble.** `recalcular_todo --dry-run`
+    contaba como «dejan de estar por atender» a todos los que terminan en «no», incluidos los que ya estaban en «no»
+    y solo cambian de razón: sobre los 327 decía 107 donde eran 59. Un número que decide un cambio masivo no puede
+    estar inflado, así que ahora `atencion.resumen_de` dice cada cosa por su nombre —cuántos salen, cuántos entran,
+    cuántos solo cambian de razón— y no las suma nunca. Es pura y tiene su prueba.
   - **Tres fases en la ficha** (Edison: «debe haber una opción para marcar como atendido, por atender, o en atención;
     algo así también puede ser en tres fases»): **Por atender · En atención · Atendido**, siempre visibles, también
     cuando ya está cerrado. Lo que la regla no puede saber —se atendió por teléfono, en una reunión, con una gestión—

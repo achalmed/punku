@@ -135,3 +135,52 @@ def test_el_boton_archivar_cuenta_lo_que_era_para_conocimiento():
     assert asyncio.run(api_entradas.archivar(12, None, u, s)) == {"ok": True, "estado": "archivada"}
     (ev,) = [x for x in s.agregados if x.tipo == "entrada.archivada"]
     assert ev.datos["datos"] == {"asunto": "Carta 3", "remitente": "MEF"} and ev.datos["usuario_id"] == 5 and s.commits == 1
+
+
+# --- cerrar y reabrir por el PUT de la ficha (2026-12-07, las tres fases: Por atender · En atención · Atendido) ------
+
+
+def test_cerrar_y_reabrir_por_el_put_hace_lo_mismo_que_los_botones(monkeypatch):
+    """Las tres fases de la ficha pasan por `PUT /{id}`, no por «Archivar» y «Reabrir». Así que este camino tiene que
+    decirlo en el SEGUIMIENTO PÚBLICO de la mesa virtual —si no, el remitente sigue leyendo «En revisión» de un trámite
+    ya atendido— y tiene que borrar las fechas de cierre al reabrir: un recibido abierto con `archivada_en` puesto
+    miente a las cifras y al archivo."""
+    from punku import api_entradas as api
+
+    dicho: list[tuple[str, str]] = []
+
+    async def falso_mesa(_sesion, _e, estado, accion, _nota, _usuario, solo_desde=""):
+        dicho.append((estado, accion))
+
+    async def tal_cual(_sesion, datos):
+        return datos
+
+    async def nada(*_a, **_k):
+        return None
+
+    monkeypatch.setattr(api, "_mesa_sigue", falso_mesa)
+    monkeypatch.setattr(api, "_validar", tal_cual)
+    monkeypatch.setattr(api, "despues_de_vincular", nada)
+    monkeypatch.setattr(api.puertos, "propagar", nada)
+
+    class SesionApi(Sesion):
+        async def commit(self):
+            pass
+
+    e = _entrada(estado="en_atencion", atencion="responder", via="mesa_virtual", archivada_en=None,
+                 responde_a_documento_id=None, responsable_id=None, ficha_extra={})
+    s, u = SesionApi(), SimpleNamespace(id=5, rol="asesor", nombre_completo="Ana")
+
+    # «Atendido»: cierra, sella la fecha y lo dice en el seguimiento público.
+    asyncio.run(api.aplicar_cambio(s, e, {}, u, "archivada"))
+    assert e.estado == "archivada" and e.archivada_en is not None
+    assert dicho == [("archivado", "archivado")]
+
+    # «Por atender»: reabre, borra las dos fechas de cierre y vuelve a decirlo.
+    asyncio.run(api.aplicar_cambio(s, e, {}, u, "nueva"))
+    assert e.estado == "nueva" and e.archivada_en is None and e.respondida_en is None
+    assert dicho == [("archivado", "archivado"), ("en_revision", "reabierto")]
+
+    # Entre dos estados ABIERTOS no hay nada que decir ahí: no es ni cerrar ni reabrir.
+    asyncio.run(api.aplicar_cambio(s, e, {}, u, "en_atencion"))
+    assert len(dicho) == 2

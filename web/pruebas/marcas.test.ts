@@ -67,3 +67,14 @@ test('lo del chat no sale por este módulo, con chat o sin él', async () => {
   const modulo = await import('../src/componentes/entradas/marcas.ts')
   assert.deepEqual(Object.keys(modulo).sort(), ['deLaAgenda', 'deLasTareas'])
 })
+
+test('un evento en pie sin fecha no sale como «falta agendar»', () => {
+  // Uno que se repite, o uno sin fin, no da fecha; antes salía como si no hubiera agenda y el icono pedía agendar
+  // un recibido YA agendado. Ahora dice «En la agenda» a secas y lleva al evento (2026-12-07).
+  const f = { estado: 'nueva', atencion: 'agendar', vinculado: { agenda: { fecha: '', confirmado: false, id: 31 }, tareas: null } } as ParaMarcas
+  const i = deLaAgenda(f)
+  assert.equal(i.senal, 'tiene')
+  assert.equal(i.id, 31)
+  assert.match(i.texto, /^En la agenda,/)
+  assert.equal(/[Ff]alta/.test(i.texto), false)
+})
