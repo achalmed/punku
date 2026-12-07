@@ -34,6 +34,7 @@ from tiqsi.puertos import Usuario, usuario_actual
 from punku import casos as svc
 from punku import eventos as punku_eventos
 from punku import identificadores as idents
+from punku import remitente as rem
 from punku import oficios_cui, puertos, tipologia
 from punku.entradas import hoy_lima
 from punku.texto import sin_gritos
@@ -68,7 +69,10 @@ async def tipologia_completa(_: Usuario = Depends(usuario_actual)) -> dict:
     # `materias`: lo que se ofrece como «Materia» (el tema; 2026-11-08), sin las claves que dicen la forma o la relación.
     return {"tipos": {k: {**v, "forma": k not in tipologia.materias()} for k, v in tipologia.tipos().items()}, "materias": tipologia.materias(),
             "perfiles": tipologia.perfiles(), "casos": tipologia.casos(),
-            "identificadores": idents.TIPOS, "acciones": svc.ETIQUETA_ACCION, "roles": list(svc.ROLES)}
+            "identificadores": idents.TIPOS, "acciones": svc.ETIQUETA_ACCION, "roles": list(svc.ROLES),
+            # Quién envía (2026-12-07, Edison: «para Telegram sale la organización, pero arriba no tengo para actualizar esa
+            # data»): las opciones del tipo de remitente y de su sede, para que la ficha deje corregir lo que leyó el prompt.
+            "remitente": {"tipos": dict(rem.ETIQUETA_TIPO), "departamentos": list(rem.DEPARTAMENTOS)}}
 
 
 # --- el cuadro de casos -----------------------------------------------------------------------------------------

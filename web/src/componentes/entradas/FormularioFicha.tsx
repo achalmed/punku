@@ -7,6 +7,12 @@
  * datos»): se lee, no se llena. Cada dato es una línea de texto que un toque vuelve su control (FichaRevisable); lo
  * que falta o nadie confirmó sale arriba, en «Por confirmar». El lugar, que eran tres cajas, es una sola línea. Los
  * datos van en el orden en que se cotejan con el papel: el documento, cómo llegó, qué es para el despacho, la atención.
+ *
+ * 2026-12-07 (Edison, con el aviso de un sindicato que salió «Organización: Ministerio de Trabajo… · Lima»: «para Telegram
+ * sale la organización, pero arriba en las opciones no tengo para actualizar esa data, con el correcto; las opciones de
+ * arriba deberían mostrarme las opciones completas que entrega el resultado del prompt»): «Quién envía» abre el grupo con
+ * los tres datos que el aviso nombra y que solo el prompt escribía — la entidad del membrete, el tipo de remitente y su
+ * sede. Las listas vienen de la tipología (`remitente.tipos`, `remitente.departamentos`): el catálogo es el del backend.
  */
 import { useEffect, useState, type ReactNode } from 'react'
 import Box from '@mui/material/Box'
@@ -29,6 +35,7 @@ export default function FormularioFicha({
   soloLectura = false,
   conIngreso = true,
   bajoRemitente,
+  remitenteDicho,
 }: {
   valor: DatosFicha
   alCambiar: (cambio: Partial<DatosFicha>) => void
@@ -41,6 +48,8 @@ export default function FormularioFicha({
   conIngreso?: boolean
   /** Lo que va junto al campo del remitente (2026-11-15: en la subida, si se lee en el documento y el Directorio). */
   bajoRemitente?: ReactNode
+  /** Lo que el prompt dijo del remitente y no se edita (2026-12-07): su confianza en el tipo y la cita que lo prueba. */
+  remitenteDicho?: { confianza?: string; evidencia?: string }
 }) {
   // La tipología abierta (2026-11-07, punku/tipologia.yml): el tipo documental se elige de lo que el archivo declara.
   const [tipos, setTipos] = useState<Tipologia | null>(null)
@@ -77,6 +86,10 @@ export default function FormularioFicha({
   const pendientes: { clave: string; que: string; porque?: string }[] = []
   if (!valor.asunto?.trim()) pendientes.push({ clave: 'asunto', que: 'Asunto', porque: 'el documento no lo rotula: derívelo de lo que pide' })
   if (!valor.remitente?.trim()) pendientes.push({ clave: 'remitente', que: 'Remitente', porque: 'no se leyó quién firma' })
+  // El tipo de remitente decide a qué tema del chat va el aviso (2026-11-11): si la IA dudó, se decide aquí.
+  if (remitenteDicho?.confianza === 'baja' && valor.remitente_tipo) {
+    pendientes.push({ clave: 'remitente_tipo', que: 'Tipo de remitente', porque: 'la IA lo propuso con poca confianza' })
+  }
   if (valor.requiere_revision) pendientes.push({ clave: 'categoria', que: 'Relación', porque: 'la propuso la IA con poca confianza' })
   else if (!valor.categoria) pendientes.push({ clave: 'categoria', que: 'Relación', porque: 'quedó sin clasificar' })
   if (valor.atencion === 'responder' && !valor.plazo) pendientes.push({ clave: 'plazo', que: 'Plazo', porque: 'hay que responder y no tiene fecha' })
@@ -85,9 +98,7 @@ export default function FormularioFicha({
     <FichaRevisable soloLectura={soloLectura}>
       {!soloLectura && <PorConfirmar puntos={pendientes} />}
 
-      <Grupo titulo="El documento">
-        {d('documento', 'Documento', { fuerte: true, extraEditor: { placeholder: 'Oficio N° 0456-2026-…' } })}
-        {d('std_numero', 'Registro STD', { extraEditor: { inputProps: { inputMode: 'numeric' } } })}
+      <Grupo titulo="Quién envía">
         <Dato clave="remitente" etiqueta="Remitente" valor={valor.remitente} fuerte porConfirmar={!valor.remitente?.trim()}
           alCambiar={(v) => alCambiar({ remitente: v, remitente_persona_id: null, remitente_institucion_id: null })}
           bajo={bajoRemitente}
@@ -109,6 +120,24 @@ export default function FormularioFicha({
             />
           )} />
         {d('remitente_cargo', 'Cargo', { vacio: 'Sin cargo' })}
+        {/* La entidad del membrete, el tipo y la sede (2026-12-07): los tres los lee el prompt del papel, los tres salen
+            en el aviso al chat y a Telegram, y hasta hoy no había dónde corregirlos. */}
+        {d('remitente_institucion', 'Entidad', { vacio: 'Sin entidad: firma a nombre propio',
+          nota: 'la del membrete; sale en el aviso al chat y a Telegram' })}
+        <Dato clave="remitente_tipo" etiqueta="Tipo de remitente" valor={valor.remitente_tipo} tipo="select"
+          vacio="Por deducir" porConfirmar={remitenteDicho?.confianza === 'baja' && Boolean(valor.remitente_tipo)}
+          nota={remitenteDicho?.evidencia || undefined}
+          opciones={[{ v: '', t: 'Por deducir' }, ...Object.entries(tipos?.remitente?.tipos ?? {}).map(([v, t]) => ({ v, t }))]}
+          alCambiar={(v) => alCambiar({ remitente_tipo: v })} />
+        <Dato clave="remitente_departamento" etiqueta="Sede" valor={valor.remitente_departamento} tipo="select"
+          vacio="Por deducir" nota={valor.remitente_departamento ? 'de dónde envía, no de qué trata' : undefined}
+          opciones={[{ v: '', t: 'Por deducir' }, ...(tipos?.remitente?.departamentos ?? []).map((t) => ({ v: t, t }))]}
+          alCambiar={(v) => alCambiar({ remitente_departamento: v })} />
+      </Grupo>
+
+      <Grupo titulo="El documento">
+        {d('documento', 'Documento', { fuerte: true, extraEditor: { placeholder: 'Oficio N° 0456-2026-…' } })}
+        {d('std_numero', 'Registro STD', { extraEditor: { inputProps: { inputMode: 'numeric' } } })}
         {f('fecha_documento', 'Fecha del documento')}
         {d('asunto', 'Asunto', { tipo: 'parrafo', fuerte: true, porConfirmar: !valor.asunto?.trim(),
           vacio: 'Sin asunto: escríbalo antes de registrar' })}

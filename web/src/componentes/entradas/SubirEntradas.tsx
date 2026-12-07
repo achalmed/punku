@@ -55,6 +55,7 @@ import { DIRIGIDOS, VIAS, atencionDe, datosDe, fechaCorta, type Perteneciente, t
 import { ACEPTA, formatoLegible } from './ArchivosRecibido'
 import IngresoRegistro from './IngresoRegistro'
 import RemitenteRegistro from './RemitenteRegistro'
+import FichaAnexo from './FichaAnexo'
 import AvisoPrevio from './AvisoPrevio'
 import { calibrePorOmision, libroOfrecido, lineaBiblioteca } from './biblioteca'
 import { extraConAviso, ingresoPorConfirmar, lineaDescargas, type AjusteAviso, type ResultadoDescarga } from './registro'
@@ -153,6 +154,26 @@ interface Fila {
   aviso?: AjusteAviso
   /** La norma que ya está en la biblioteca (2026-11-18): el libro de Calibre al que se enlaza; null, guardar la copia. */
   calibre?: number | null
+}
+
+/**
+ * QUIÉN ENVÍA, de `propuestas.ficha_extra` a los campos de la ficha (2026-12-07, Edison: «las opciones de arriba deberían
+ * mostrarme las opciones completas que entrega el resultado del prompt»). La entidad del membrete, el tipo de remitente y
+ * su sede viven en `ficha_extra`, pero la ficha los edita como campos suyos: la API los recibe así (`_campos_remitente`) y
+ * los vuelve a guardar donde van. Siempre las tres claves, aunque estén vacías: vaciar una la borra.
+ */
+const quienEnvia = (extra: Record<string, unknown> | null | undefined): Partial<DatosFicha> => ({
+  remitente_institucion: String((extra ?? {}).remitente_institucion ?? ''),
+  remitente_tipo: String((extra ?? {}).remitente_tipo ?? ''),
+  remitente_departamento: String((extra ?? {}).remitente_departamento ?? ''),
+})
+
+/** ¿La persona corrigió lo que el prompt dijo de quién envía? Entonces es suyo: el tipo pasa a confianza alta. */
+const quienEnviaDicho = (f: Fila): Record<string, 'persona'> => {
+  const propuesto = quienEnvia(f.propuestas?.ficha_extra)
+  return Object.fromEntries((Object.keys(propuesto) as (keyof DatosFicha)[])
+    .filter((k) => String(f.datos?.[k] ?? '') !== String(propuesto[k] ?? ''))
+    .map((k) => [k, 'persona' as const]))
 }
 
 /** Por qué se pregunta si llegó impreso ('' si no se pregunta). */
@@ -341,7 +362,8 @@ export default function SubirEntradas({
       const destino = nuevo ?? f
       const quedan = nuevo ? [f, ...anexos.filter((x) => x !== nuevo)] : anexos
       const claves = clavesFicha(r.campos, f.datos)
-      const datos = { ...(destino.datos ?? f.datos), ...Object.fromEntries(claves.map((k) => [k, r.campos[k]])) } as DatosFicha
+      const datos = { ...(destino.datos ?? f.datos), ...quienEnvia(p?.ficha_extra),
+        ...Object.fromEntries(claves.map((k) => [k, r.campos[k]])) } as DatosFicha
       const resumen = [datos.remitente, datos.documento, p?.responde_a ? `responde a ${p.responde_a.numero}` : '',
         p?.responde_a_propuesto && !p.responde_a ? `¿responde a ${p.responde_a_propuesto.numero}?` : '',
         nuevo ? `principal: ${nuevo.a.nombre}` : '',
@@ -423,7 +445,8 @@ export default function SubirEntradas({
       if (a && x.datos) {
         const d = docs[a.k]
         const claves = clavesFicha(d.campos, x.datos)
-        const datos = { ...x.datos, ...Object.fromEntries(claves.map((c) => [c, d.campos[c]])) } as DatosFicha
+        const datos = { ...x.datos, ...quienEnvia(d.propuestas?.ficha_extra),
+          ...Object.fromEntries(claves.map((c) => [c, d.campos[c]])) } as DatosFicha
         const avisos = [...(d.lectura?.avisos ?? []), ...(d.propuestas?.duplicado ? [`Mismo trámite STD ${d.propuestas.duplicado.std_numero} que «${d.propuestas.duplicado.asunto}» (no es un duplicado).`] : []),
           ...(d.propuestas?.sin_asunto ? ['Sin asunto: complételo; la ficha queda «Por revisar».'] : d.propuestas?.requiere_revision ? ['La categoría no está clara: la ficha queda «Por revisar».'] : [])]
         const [conP, pide] = conParentescos(x.a.ficha ? { ...x.a, ficha: { ...x.a.ficha, avisos: [] } } : x.a, d.propuestas?.parentescos)
@@ -570,6 +593,8 @@ export default function SubirEntradas({
     // El tipo de respuesta que alguien cambió antes de registrar es suyo: la pasada no lo vuelve a tocar (2026-10-27).
     ...((f.datos?.pedido ?? '') !== (f.a.ficha?.pedido ?? '') ? { pedido: 'persona' as const } : {}),
     ...(f.pegado ? origenDePegado(f.pegado.aceptadas) : {}),
+    // Quién envía, corregido a mano (2026-12-07): el tipo pasa a confianza alta y no se vuelve a deducir.
+    ...quienEnviaDicho(f),
   })
 
   /** Lo que se registra: un envío (el principal con sus anexos) o cada fila marcada. */
@@ -651,6 +676,10 @@ export default function SubirEntradas({
    * que se lee. En un envío hay una pestaña por archivo, y bajo el visor solo lo que es de ESE archivo (qué contiene,
    * su orden, su norma en la biblioteca): antes todos los archivos pedían atención a la vez, arriba de la ficha. En el
    * celular no caben los dos: el interruptor «Datos · Documento».
+   *
+   * Y el panel de la derecha sigue a la pestaña (2026-12-07, Edison: «cuando vaya eligiendo el PDF en el cuadro 1, la
+   * información del cuadro 2 me debería mostrar la información respectiva»): con un anexo a la vista, al lado va la ficha
+   * DE ESE anexo (`FichaAnexo`, como en el detalle desde el 2026-11-07), no la del envío.
    */
   const fichaDe = (f: Fila, i: number, n: number) => {
     const vista = f.vista ?? 'datos'
@@ -658,7 +687,13 @@ export default function SubirEntradas({
     const conVisor = Boolean(token) && (celular ? vista === 'documento' : true)
     const conDatos = !celular || vista === 'datos' || !token
     const dos = conVisor && conDatos
-    const extra = { ...(f.propuestas?.ficha_extra ?? {}), ...(f.finalidad ? { dirigido_finalidad: f.finalidad } : {}) }
+    const extra: Record<string, unknown> = { ...(f.propuestas?.ficha_extra ?? {}), ...(f.finalidad ? { dirigido_finalidad: f.finalidad } : {}) }
+    // El anexo que se ve, si lo que se ve no es el principal: entonces la derecha es suya.
+    const archivos = agrupar ? validas : [f]
+    const enVista = archivos.find((x) => x.a.token === token)
+    const k = enVista ? archivos.indexOf(enVista) : 0
+    const anexo = k > 0 && enVista ? enVista : null
+    const iAnexo = anexo ? filas.indexOf(anexo) : -1
     return (
       <Box sx={{ display: 'grid', alignItems: 'start', gap: { xs: 1.5, md: 2.5 }, pb: 2,
         gridTemplateColumns: { xs: '1fr', md: dos ? 'minmax(0, 1.1fr) minmax(0, 1fr)' : '1fr' } }}>
@@ -669,7 +704,14 @@ export default function SubirEntradas({
           </Box>
         )}
         {conVisor && token && panelDocumento(f, token)}
-        {conDatos && f.datos && (
+        {/* Un anexo a la vista: su propia ficha. Lo del envío (pegado, ingreso, aviso) sigue en el principal. */}
+        {conDatos && anexo && (
+          <FichaAnexo valor={anexo.fichaPropia ?? {}} nombre={anexo.a.nombre}
+            papel={`Anexo ${k} de ${archivos.length - 1}`} vacia={!Object.keys(anexo.fichaPropia ?? {}).length}
+            alCambiar={(c) => cambiar(iAnexo, { fichaPropia: { ...(anexo.fichaPropia ?? {}), ...c } })}
+            alVerPrincipal={() => setVisorToken(f.a.token ?? null)} />
+        )}
+        {conDatos && !anexo && f.datos && (
           <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.25, minWidth: 0 }}>
             {/* En un envío la cabecera no está arriba de la lista: los avisos del documento van con su ficha. */}
             {agrupar && avisosDe(f)}
@@ -690,6 +732,9 @@ export default function SubirEntradas({
               alCambiar={(c) => cambiar(i, { datos: { ...f.datos!, ...c } })} alCambiarFinalidad={(v) => cambiar(i, { finalidad: v })}
               alConfirmar={() => cambiar(i, { ingresoConfirmado: true })} />
             <FormularioFicha valor={f.datos} alCambiar={(c) => cambiar(i, { datos: { ...f.datos!, ...c } })} equipo={equipo} campanas={campanas} sinAsignacion conIngreso={false}
+              // Elegir el tipo ES confirmarlo (como la categoría): la duda de la IA se va con la decisión de la persona.
+              remitenteDicho={{ confianza: quienEnviaDicho(f).remitente_tipo ? '' : String(extra.remitente_tipo_confianza ?? ''),
+                evidencia: String(extra.remitente_evidencia ?? '') }}
               bajoRemitente={<RemitenteRegistro datos={f.datos} comprobado={f.propuestas?.remitente_en_documento}
                 enviadoPor={f.propuestas?.ingreso?.enviado_por} alCambiar={(c) => cambiar(i, { datos: { ...f.datos!, ...c } })} />} />
             <AvisoPrevio datos={f.datos} extra={extra} ajuste={f.aviso ?? {}} alCambiar={(a) => cambiar(i, { aviso: a })}
@@ -708,6 +753,8 @@ export default function SubirEntradas({
     const enVista = archivos.find((x) => x.a.token === token) ?? f
     const k = archivos.indexOf(enVista)
     const iEnVista = filas.indexOf(enVista)
+    // Lo que dice la ficha del anexo manda sobre el nombre del archivo (el prompt ya lo nombró).
+    const comoSeLlama = (k > 0 && (enVista.fichaPropia?.documento || '').trim()) || enVista.a.nombre
     const pertenece = k > 0 ? perteneceDe(enVista) : null
     return (
       <Box sx={{ position: { md: 'sticky' }, top: { md: 8 }, alignSelf: 'start', minWidth: 0 }}>
@@ -726,7 +773,7 @@ export default function SubirEntradas({
         <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.75, pt: 0.75 }}>
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, flexWrap: 'wrap' }}>
             <Typography variant="caption" color="text.secondary" sx={{ flex: '1 1 160px', minWidth: 0 }}>
-              {[archivos.length > 1 ? (k === 0 ? 'Documento principal' : `Anexo ${k}`) : enVista.a.nombre,
+              {[archivos.length > 1 ? (k === 0 ? 'Documento principal' : `Anexo ${k}: ${comoSeLlama}`) : enVista.a.nombre,
                 enVista.a.paginas ? `${enVista.a.paginas} pág.` : ''].filter(Boolean).join(' · ')}
             </Typography>
             {archivos.length > 1 && (

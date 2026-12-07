@@ -6,6 +6,29 @@ estado: activo
 
 ## [Unreleased]
 
+- **Registrar un recibido se lee, ya no se llena** (2026-12-07, Edison: «está demasiado abrumado, lleno de formularios,
+  etc., que no permite trabajar, revisar correctamente los datos… lo único que hace es pegar prompt, subir archivo y
+  registrar, y eso no está bien… de manera que permita revisar los datos correctos de cada PDF»). La pantalla estaba
+  hecha para ESCRIBIR una ficha; el trabajo es REVISAR la que el prompt ya escribió. Cada dato es ahora una línea de
+  texto que un toque vuelve su control (`web/src/componentes/entradas/FichaRevisable.tsx`), con «Por confirmar» arriba
+  —y solo lo que reclama una decisión—, el PDF grande y quieto a la izquierda con una pestaña por archivo, y la ficha
+  a la derecha. La misma gramática rige la subida y el detalle: `FormularioFicha` es uno solo.
+  - **Quién envía se corrige** (Edison: «para Telegram sale la organización, pero arriba en las opciones no tengo para
+    actualizar esa data, con el correcto; las opciones de arriba deberían mostrarme las opciones completas que entrega
+    el resultado del prompt»). El aviso al chat y a Telegram nombra la entidad del membrete, el tipo de remitente y su
+    sede; los tres viven en `ficha_extra` y solo el prompt los escribía, así que un oficio de una confederación salía
+    como «Organización: Ministerio de Trabajo y Promoción del Empleo · Lima» —la entidad que el documento MENCIONA— sin
+    dónde enmendarlo. Ahora abren la ficha en su grupo, con las listas del backend (`GET /api/entradas/tipologia` da
+    `remitente.tipos` y `remitente.departamentos`), la cita del membrete bajo el tipo y «Por confirmar» si la IA lo
+    propuso con poca confianza; elegirlo es confirmarlo, como la categoría. El `PUT` suma `remitente_institucion`, y
+    vaciar cualquiera de los tres ahora lo BORRA (`remitente.del_pegado` no devuelve lo vacío: la clave no viajaba y el
+    dato equivocado se quedaba).
+  - **El anexo a la vista muestra lo suyo** (Edison: «cuando vaya eligiendo el PDF en el cuadro 1, la información del
+    cuadro 2 me debería mostrar la información respectiva; en este caso solo me muestra info del documento principal»).
+    Es la decisión que el detalle tomó el 2026-11-07 (`FichaArchivo`), ahora también antes de registrar: con un anexo en
+    el visor, al lado va SU ficha —la que el prompt trae en `fichas_anexos`, en `FichaAnexo.tsx`— y no la del envío, que
+    sigue a un toque. Lo de la recepción (canal, plazo, responsable, aviso) es del envío y así se dice.
+
 - **El buscador halla lo que se busca** (2026-12-03, Edison: «este buscador no me parece eficiente, no encuentra lo que
   quiero; por ejemplo quiero frente de defensa del agua pero nada, no encuentra»). La búsqueda del 2026-11-13 exigía
   TODAS las palabras, «del» incluida, y solo miraba nueve campos de la ficha: un recibido del «Frente de Defensa de la

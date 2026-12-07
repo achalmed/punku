@@ -75,6 +75,26 @@ def test_los_campos_de_la_ficha_van_a_lo_demas_de_la_ficha():
     assert _campos_remitente({"asunto": "y"}) == {}
 
 
+def test_vaciar_un_campo_del_remitente_lo_borra():
+    """2026-12-07 (Edison: «para Telegram sale la organización, pero arriba no tengo para actualizar esa data, con el
+    correcto»): el aviso nombra la entidad del membrete, el tipo y la sede, y la ficha ya los corrige. Vaciar uno lo BORRA:
+    `del_pegado` no devuelve lo vacío, así que sin esto el dato equivocado se quedaba porque la clave no viajaba."""
+    from punku.api_entradas import _campos_remitente
+
+    extra = _campos_remitente({"remitente_institucion": "", "remitente_departamento": "", "remitente_tipo": ""})
+    assert extra == {"remitente_tipo": "", "remitente_departamento": "", "remitente_institucion": ""}
+    # Lo que no viaja no se toca (corregir solo la entidad deja el tipo y la sede como estaban).
+    assert _campos_remitente({"remitente_institucion": "  CONAOMP  "}) == {"remitente_institucion": "CONAOMP"}
+
+
+def test_el_patch_de_la_ficha_acepta_la_entidad_del_membrete():
+    """La entidad que el prompt lee del membrete se corrige también en un recibido ya registrado (2026-12-07)."""
+    from punku.api_entradas import Cambio, _campos_remitente
+
+    datos = Cambio(remitente_institucion="Confederación Nacional de Organizaciones").model_dump(exclude_unset=True)
+    assert _campos_remitente(datos)["remitente_institucion"] == "Confederación Nacional de Organizaciones"
+
+
 def test_la_regla_vieja_dice_donde_esta_el_aviso():
     """Para la reclasificación: lo registrado antes del 2026-11-11 tiene su aviso donde lo puso la regla del 2026-11-09."""
     from types import SimpleNamespace as N

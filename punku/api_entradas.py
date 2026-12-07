@@ -2486,8 +2486,11 @@ def _campos_remitente(datos: dict) -> dict:
             salida[f"{k}_origen"] = "persona"
             if k == "remitente_tipo":
                 salida["remitente_tipo_confianza"] = "alta"
-    if crudo.get("remitente_tipo") == "" :
-        salida["remitente_tipo"] = ""
+    # Vaciar un campo lo BORRA (2026-12-07): `del_pegado` no devuelve lo vacío, y sin esto el dato equivocado se quedaba
+    # porque la clave no viajaba. El tipo ya era así desde el 2026-11-11.
+    for k in ("remitente_tipo", "remitente_departamento", "remitente_institucion"):
+        if str(crudo.get(k, "_")).strip() == "":
+            salida[k] = ""
     if "recibido_impreso" in crudo:
         salida["recibido_impreso"] = bool(crudo["recibido_impreso"])
     return salida
@@ -3262,9 +3265,12 @@ class Cambio(BaseModel):
     nota: str | None = None
     estado: str | None = None
     origen_campos: dict | None = None
-    # Lo corrige una persona en la ficha (2026-11-11): el tipo de remitente, su sede y si llegó impreso.
+    # Lo corrige una persona en la ficha (2026-11-11): el tipo de remitente, su sede y si llegó impreso. Y la entidad del
+    # membrete (2026-12-07, Edison: «arriba en las opciones no tengo para actualizar esa data, con el correcto»): es lo que
+    # el aviso al chat y a Telegram nombra, y el prompt la lee del papel, así que puede estar mal.
     remitente_tipo: str | None = Field(None, max_length=40)
     remitente_departamento: str | None = Field(None, max_length=80)
+    remitente_institucion: str | None = Field(None, max_length=300)
     recibido_impreso: bool | None = None
     # La extracción estructurada (esquema 12, 2026-11-14) también al editar: volver a pegar el resultado del prompt en un
     # recibido ya registrado la guarda (antes se descartaba en silencio y la respuesta era 200), y su mapa va al grafo.

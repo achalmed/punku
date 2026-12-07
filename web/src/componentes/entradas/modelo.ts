@@ -40,6 +40,15 @@ export interface DatosFicha {
   forma_atencion?: string
   remitente_persona_id: number | null
   remitente_institucion_id: number | null
+  /**
+   * QUIÉN ENVÍA, lo que el prompt lee del membrete (2026-12-07, Edison: «para Telegram sale la organización, pero arriba
+   * en las opciones no tengo para actualizar esa data, con el correcto»). El aviso al chat y a Telegram nombra estos
+   * tres, y hasta hoy solo el prompt los escribía: viven en `ficha_extra`, y la API los recibe como campos de la ficha
+   * (`_campos_remitente`) tanto al registrar como al corregir.
+   */
+  remitente_institucion?: string
+  remitente_tipo?: string
+  remitente_departamento?: string
   fecha_documento: string
   fecha_recepcion: string
   asunto: string
@@ -207,6 +216,8 @@ export interface Entrada extends DatosFicha {
   remitente_tipo?: string
   remitente_tipo_etiqueta?: string
   remitente_departamento?: string
+  /** La entidad que el prompt leyó en el membrete (`ficha_extra.remitente_institucion`): la que nombra el aviso. */
+  remitente_membrete?: string
   recibido_impreso?: boolean
   parece_escaneo?: boolean
   tema_chat?: string
@@ -670,6 +681,9 @@ export const datosDe = (e: Entrada | (FichaAuto & { via?: Via; responsable_id?: 
   remitente_cargo: e.remitente_cargo ?? '',
   remitente_persona_id: e.remitente_persona_id ?? null,
   remitente_institucion_id: e.remitente_institucion_id ?? null,
+  remitente_institucion: (e as { remitente_membrete?: string }).remitente_membrete ?? '',
+  remitente_tipo: (e as { remitente_tipo?: string }).remitente_tipo ?? '',
+  remitente_departamento: (e as { remitente_departamento?: string }).remitente_departamento ?? '',
   fecha_documento: e.fecha_documento ?? '',
   fecha_recepcion: e.fecha_recepcion ?? '',
   asunto: e.asunto ?? '',
@@ -705,6 +719,8 @@ export interface Tipologia {
   identificadores: Record<string, string>
   acciones: Record<string, string>
   roles: string[]
+  /** Quién envía (2026-12-07): el tipo de remitente ({clave: etiqueta}) y los departamentos, para corregir lo del prompt. */
+  remitente?: { tipos: Record<string, string>; departamentos: string[] }
 }
 
 let _tipologia: Promise<Tipologia> | null = null
