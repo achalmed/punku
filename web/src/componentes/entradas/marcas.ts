@@ -26,7 +26,6 @@ export interface ParaMarcas {
   estado?: string
   atencion?: string
   vinculado?: { agenda: { fecha?: string; confirmado?: boolean } | null; tareas: { abiertas: number; hechas: number } | null }
-  avisos_chat?: { creado_en?: string | null }[]
 }
 
 const ABIERTA = ['nueva', 'en_atencion']
@@ -57,16 +56,9 @@ export const marcasDe = (f: ParaMarcas): Marca[] => {
   } else if (t && abierta) {
     salida.push({ clave: 'tareas', texto: 'Sin tarea', porque: 'nadie creó una tarea para este recibido' })
   }
-  // El chat y Telegram: lo que SIGUE publicado. Si no hay nada, no se distingue «nunca se envió» de «lo borraron»: la
-  // Mesa de Partes no guarda el envío, así que la marca dice lo único que es cierto —hoy no está— y el botón lo arregla.
-  const avisos = f.avisos_chat
-  if (avisos && avisos.length) {
-    const cuando = dia((avisos[0].creado_en ?? '').slice(0, 10))
-    salida.push({ clave: 'aviso', texto: cuando ? `Avisado el ${cuando}` : 'Avisado',
-      porque: avisos.length === 1 ? 'el aviso sigue en el chat y en Telegram' : `${avisos.length} avisos siguen en el chat y en Telegram` })
-  } else if (avisos) {
-    salida.push({ clave: 'aviso', texto: 'Sin aviso en el chat', falta: abierta,
-      porque: 'no hay ningún aviso vigente: no se envió, o alguien lo borró del chat' })
-  }
+  // El aviso del chat NO se marca aquí (2026-12-07): lo dice `EstadoTelegram`, justo debajo de esta línea en la ficha,
+  // que sí distingue «sigue en el grupo» de «lo tuvo y se quitó, el <fecha>» y de «nunca salió» —el chat guarda esa
+  // constancia desde que `quitar_de_telegram` sella `quitado_en`—. Una marca que dijera «no se envió, o lo borraron»
+  // contradiría a la de al lado, que lo sabe.
   return salida
 }

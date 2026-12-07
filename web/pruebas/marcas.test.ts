@@ -35,11 +35,11 @@ test('las tareas dicen cuántas quedan, y «sin tarea» solo mientras está abie
   assert.deepEqual(t({ abiertas: 0, hechas: 0 }, 'archivada'), [])
 })
 
-test('el aviso del chat dice si sigue publicado y desde cuándo', () => {
-  assert.deepEqual(textos({ estado: 'nueva', avisos_chat: [{ creado_en: '2026-12-05T10:00:00' }, { creado_en: '2026-12-01' }] }),
-    ['Avisado el 05/12/2026'])
-  assert.deepEqual(textos({ estado: 'nueva', avisos_chat: [] }), ['Sin aviso en el chat'])
-  assert.equal(marcasDe({ estado: 'nueva', avisos_chat: [] })[0].falta, true)
-  // Lo cerrado ya no se avisa: se dice, pero no como pendiente.
-  assert.equal(marcasDe({ estado: 'archivada', avisos_chat: [] })[0].falta, false)
+// El aviso del chat NO se marca aquí desde el 2026-12-07: lo dice `EstadoTelegram` en la ficha, que distingue «sigue
+// en el grupo» de «se quitó el <fecha>» y de «nunca salió». Esta línea solo habla de la agenda y las tareas.
+test('lo que no sabe no lo inventa: ni rastro del aviso del chat', () => {
+  // Con las tareas sabidas se dice lo de las tareas y NADA del chat: ni «Avisado», ni «Sin aviso».
+  assert.deepEqual(textos({ estado: 'nueva', vinculado: { agenda: null, tareas: { abiertas: 0, hechas: 0 } } }), ['Sin tarea'])
+  // Y sin nada que decir, la línea no aparece: no hay marca de relleno.
+  assert.deepEqual(textos({ estado: 'nueva' }), [])
 })

@@ -37,8 +37,8 @@ import LinkOffIcon from '@mui/icons-material/LinkOff'
 import CloseIcon from '@mui/icons-material/Close'
 import ContentCopyIcon from '@mui/icons-material/ContentCopy'
 import MoreTimeOutlinedIcon from '@mui/icons-material/MoreTimeOutlined'
-import TelegramIcon from '@mui/icons-material/Telegram'
 import IosShareOutlinedIcon from '@mui/icons-material/IosShareOutlined'
+import EstadoTelegram from './EstadoTelegram'
 import ReenviarAviso from './ReenviarAviso'
 import CompartirRespuesta from './CompartirRespuesta'
 import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline'
@@ -119,8 +119,10 @@ export default function DetalleEntrada({
   const [cargando, setCargando] = useState(true)
   const [ocupado, setOcupado] = useState(false)
   const [anclaMas, setAnclaMas] = useState<HTMLElement | null>(null)
-  // «Telegram» y «Compartir» de la cabecera (2026-11-15).
+  // «Compartir» de la cabecera (2026-11-15) y lo del aviso en Telegram, que vive en su línea (2026-12-07): la ventana de
+  // «Volver a enviar» y el número que hace releer el estado cuando el aviso sale o queda programado.
   const [reenviar, setReenviar] = useState(false)
+  const [versionTelegram, setVersionTelegram] = useState(0)
   const [compartir, setCompartir] = useState(false)
   const [pestana, setPestana] = useState<'mesa' | 'recepcion' | 'ficha' | 'pdf' | 'vinculos' | 'seguimiento' | 'proyecto' | 'casos' | 'analisis' | 'caso'>('ficha')
   // Sube cuando cambian los archivos del recibido (2026-10-31): el visor los pide otra vez.
@@ -659,14 +661,9 @@ export default function DetalleEntrada({
                 Responder
               </Button>
             )}
-            {/* Volver a enviar el aviso y compartir el documento (2026-11-15, Edison: «un botón para volver a mandar a
-                Telegram y otro para compartir por WhatsApp, correo u otro»): en el celular, iconos con su nombre al pulsar. */}
-            <Tooltip title="Revisar el aviso y volver a enviarlo al chat y a Telegram, ahora o a una hora">
-              <Button size="small" variant="outlined" startIcon={<TelegramIcon />} onClick={() => setReenviar(true)} disabled={ocupado}
-                sx={{ borderRadius: 999, minWidth: 0, '& .MuiButton-startIcon': { mr: { xs: 0, sm: 1 } } }} aria-label="Volver a enviar a Telegram">
-                <Box component="span" sx={{ display: { xs: 'none', sm: 'inline' } }}>Telegram</Box>
-              </Button>
-            </Tooltip>
+            {/* Compartir el documento (2026-11-15, Edison: «un botón para volver a mandar a Telegram y otro para compartir
+                por WhatsApp, correo u otro»): en el celular, iconos con su nombre al pulsar. Lo de Telegram se fue a su línea
+                (`EstadoTelegram`, 2026-12-07), que dice además dónde está el aviso y permite quitarlo del grupo. */}
             {ficha.tiene_pdf && (
               <Tooltip title="Compartir el documento por WhatsApp, correo u otro medio">
                 <Button size="small" variant="outlined" startIcon={<IosShareOutlinedIcon />} onClick={() => setCompartir(true)} disabled={ocupado}
@@ -748,6 +745,9 @@ export default function DetalleEntrada({
             ))}
           </Box>
         )}
+        {/* Lo que este recibido tiene en el grupo de Telegram, y sus dos acciones (2026-12-07): una línea tenue, para que
+            nadie tenga que abrir el menú de moderación de Telegram. */}
+        <EstadoTelegram entradaId={id} soloLectura={soloLectura} version={versionTelegram} alReenviar={() => setReenviar(true)} alAvisar={alAvisar} />
         {/* Las versiones del PDF (Raphi R6): tocar una la descarga; el original sigue siendo el de arriba. */}
         {ficha.versiones.length > 0 && (
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, flexWrap: 'wrap', mt: 1.25 }}>
@@ -947,7 +947,8 @@ export default function DetalleEntrada({
           <Button variant="contained" onClick={() => void guardar()} disabled={ocupado}>Guardar cambios</Button>
         </Box>
       )}
-      {reenviar && <ReenviarAviso abierto ficha={ficha} alCerrar={() => setReenviar(false)} alHecho={(m) => { alAvisar('success', m); void cargar() }} />}
+      {reenviar && <ReenviarAviso abierto ficha={ficha} alCerrar={() => setReenviar(false)}
+        alHecho={(m) => { alAvisar('success', m); setVersionTelegram((v) => v + 1); void cargar() }} />}
       <ResponderConIA abierto={responderIA} entradaId={ficha.id} yaHay={Boolean(ficha.respuesta)} alCerrar={() => setResponderIA(false)}
         alAbrirBorrador={abrirRespuesta} alAvisar={alAvisar} />
       {compartir && (

@@ -91,7 +91,10 @@ MANIFIESTO = Manifiesto(
                # Cuántas tareas suyas siguen abiertas, para el indicativo de la ficha (2026-12-07, `plazos.lo_vinculado`).
                "tareas.v1",
                # La norma que llega como anexo, enlazada a la de la biblioteca Calibre si ya está (2026-11-18).
-               "biblioteca.v1"),
+               "biblioteca.v1",
+               # Si el aviso de un recibido sigue en el grupo de Telegram, lo tuvo y se quitó, o nunca salió: la marca
+               # de la bandeja (2026-12-07, `puertos.copias_telegram`); sin el chat, no se pinta.
+               "conversaciones.v1"),
     al_arrancar=[_preparar_base],
     # Lo que corre solo: la puesta al día de las inversiones del territorio (se apaga con DATOS_ABIERTOS_DIARIO=false),
     # los avisos programados y la caducidad de lo recibido (se apaga con CADUCIDAD_AUTOMATICA=false).

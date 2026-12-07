@@ -66,7 +66,7 @@ import { etiquetasAUrl, etiquetasDeUrl, filasAlVolver, guardarDesplazamiento, le
 import { BarraPedidos } from '../componentes/entradas/PedidosInformacion'
 import FranjaCifras from '../componentes/entradas/FranjaCifras'
 import RangoFechas from '../componentes/entradas/RangoFechas'
-import { Buscador, Iniciales, Vacio } from '../componentes/entradas/estilo'
+import { Buscador, Iniciales, MarcaCopiaTelegram, Vacio } from '../componentes/entradas/estilo'
 import { VisorArchivos } from '../componentes/entradas/ArchivosRecibido'
 import Casos from './Casos'
 import Agendas from './Agendas'
@@ -127,7 +127,7 @@ function FilaEntrada({ e, activa, hoy, orden, alElegir }: { e: Entrada; activa: 
           {/* El nombre del archivo nunca hace de asunto (2026-11-10, REC-2026-00110 «Scan20261110123940»). */}
           {e.asunto || e.documento ? sinGritos(e.asunto || e.documento) : <Box component="span" sx={{ fontStyle: 'italic' }}>Sin asunto, por completar</Box>}
         </Typography>
-        <Typography variant="caption" color="text.secondary" component="div" sx={{ mt: 0.5, display: 'flex', gap: 0.75, alignItems: 'flex-start', minWidth: 0 }}>
+        <Typography variant="caption" color="text.secondary" component="div" sx={{ mt: 0.5, display: 'flex', gap: 0.75, alignItems: 'flex-start', minWidth: 0, position: 'relative' }}>
           {/* El plazo en una columna fija (2026-11-08, Edison: «“venció hace x días” debe estar alineado verticalmente»). */}
           <Box component="span" sx={{ width: 112, flexShrink: 0, color: e.vencida ? PALETA.error : e.por_vencer ? PALETA.avisoOscuro : 'text.secondary', fontWeight: e.vencida || e.por_vencer ? 600 : 400 }}>
             {e.evento_pasado ? 'evento pasado' : sinAccion ? 'sin acción' : (e.plazo_limite || e.plazo) && abierta ? textoLimite(e, hoy) : e.estado === 'respondida' ? 'respondido' : e.estado === 'archivada' ? 'archivado' : 'sin plazo'}
@@ -152,6 +152,11 @@ function FilaEntrada({ e, activa, hoy, orden, alElegir }: { e: Entrada; activa: 
             e.campana ? <span key="k">{e.campana}</span> : null,
           ].filter(Boolean).flatMap((x, i) => (i ? [<Box key={`·${i}`} component="span" sx={{ opacity: 0.5, mx: 0.75 }}>·</Box>, x] : [x]))}
           </Box>
+          {/* ¿Su aviso sigue en el grupo de Telegram? (2026-12-07). FUERA DEL FLUJO, dentro del `pr: 1.75` que la fila
+              ya reserva: no le quita ancho a nada, así que ninguna fila crece un renglón por llevarla, y queda
+              alineada de fila en fila para recorrer la lista de un vistazo. En el flujo apretaba lo de al lado y a
+              375 px el borde la cortaba (las dos cosas, vistas en pantalla el 2026-12-07). */}
+          <MarcaCopiaTelegram copias={e.copias_telegram} fecha={fechaCorta} sx={{ position: 'absolute', right: '-11px', top: 0 }} />
         </Typography>
         {/* Las etiquetas, tenues (2026-11-10): las puestas a mano con su punto; las automáticas, con borde punteado. */}
         <MarcasEtiquetas ids={e.etiquetas} autos={e.etiquetas_auto} />

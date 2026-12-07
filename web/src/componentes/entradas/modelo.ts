@@ -4,6 +4,7 @@
  * para la página /recibidos, su panel de detalle, la subida y la tarjeta del Inicio.
  */
 import { PALETA } from '@qillqa/tiqsi'
+import type { CopiaTelegram } from '@qillqa/tiqsi/copias-telegram'
 
 export type EstadoEntrada = 'nueva' | 'en_atencion' | 'respondida' | 'archivada'
 export type Atencion = 'responder' | 'agendar' | 'emitir_opinion' | 'interceder' | 'conocimiento'
@@ -247,6 +248,9 @@ export interface Entrada extends DatosFicha {
   proyecto_ley?: boolean
   /** Llegó por la mesa de partes virtual (2026-10-12): expediente y estado que ve el remitente. */
   mesa?: { expediente: string; estado: string; estado_texto: string; plazo_subsanacion: string; vencido: boolean } | null
+  /** Sus copias en el grupo de Telegram (2026-12-07, «conversaciones.v1»): una por tema donde salió, con `quitado_en`
+   *  si ya no está. AUSENTE (no `[]`) cuando el chat no pudo contestar: entonces la fila no pinta la marca. */
+  copias_telegram?: CopiaTelegram[]
 }
 
 export interface FichaCompleta extends Entrada {
@@ -269,8 +273,6 @@ export interface FichaCompleta extends Entrada {
   /** Qué tiene ya en Tareas y Agenda, preguntado en vivo (2026-12-07, punku/plazos.py `lo_vinculado`). `null` es «no se
    * pudo saber» —la pantalla calla—; `{}` en `agenda` es «no tiene ninguna actividad». */
   vinculado?: { agenda: { fecha?: string; confirmado?: boolean } | null; tareas: { abiertas: number; hechas: number } | null }
-  /** Los avisos que SIGUEN en el chat, del más nuevo al más viejo; vacío si ninguno (nunca se envió o lo borraron). */
-  avisos_chat?: { id: number; tema: string; creado_en?: string | null; resumen: string }[]
 }
 
 /** Un recibido en la papelera (2026-10-31). */

@@ -44,7 +44,7 @@ import ArrowDownwardIcon from '@mui/icons-material/ArrowDownward'
 import PictureAsPdfOutlinedIcon from '@mui/icons-material/PictureAsPdfOutlined'
 import { ErrorApi, PALETA, VisorPdf, api, subirArchivo } from '@qillqa/tiqsi'
 import { origenDePegado, proponerEvento, registrarPegado, type MiembroEquipo, type PegadoAplicado } from './apoyo'
-import PegadoDirecto, { type EstadoPegado } from './PegadoDirecto'
+import PegadoDirecto, { copiarPromptRecibido, type EstadoPegado } from './PegadoDirecto'
 import { formatoPegado } from './lectura'
 import { campoImpreso, porQuePreguntarImpreso } from './impreso'
 import { Segmentado } from './estilo'
@@ -337,6 +337,18 @@ export default function SubirEntradas({
   const cambiar = (i: number, cambio: Partial<Fila>) => setFilas((fs) => fs.map((f, j) => (j === i ? { ...f, ...cambio } : f)))
 
   /** Lee el resultado del prompt y lo aplica a la ficha de la fila `i`; → si se aplicó. Nunca falla en silencio. */
+  /** El resultado del prompt corrido sobre UN anexo (2026-12-07): llena SOLO su ficha, sin tocar el envío. Devuelve los
+   *  avisos del servidor; lanza si el texto no es el formato, y la ventana lo dice. */
+  const pegarEnAnexo = async (i: number, fila: Fila, texto: string): Promise<string[]> => {
+    const r = await api<{ ficha: FichaDeArchivo; avisos: string[] }>('/api/entradas/pegar/anexo', {
+      method: 'POST', body: JSON.stringify({ texto, nombre: fila.a.nombre }),
+    }).catch((e) => { throw new Error(motivoPegado(e)) })
+    // Lo pegado MANDA sobre lo que trajo la corrida del envío, que es justo lo que se viene a corregir; lo que el
+    // resultado no trae se queda como estaba, para no borrar lo que una persona ya escribió a mano.
+    cambiar(i, { fichaPropia: { ...(fila.fichaPropia ?? {}), ...r.ficha } })
+    return r.avisos ?? []
+  }
+
   const aplicarPegado = async (i: number, texto: string): Promise<boolean> => {
     const f = filasRef.current[i]
     if (!f?.datos || !texto.trim()) return false
@@ -709,7 +721,8 @@ export default function SubirEntradas({
           <FichaAnexo valor={anexo.fichaPropia ?? {}} nombre={anexo.a.nombre}
             papel={`Anexo ${k} de ${archivos.length - 1}`} vacia={!Object.keys(anexo.fichaPropia ?? {}).length}
             alCambiar={(c) => cambiar(iAnexo, { fichaPropia: { ...(anexo.fichaPropia ?? {}), ...c } })}
-            alVerPrincipal={() => setVisorToken(f.a.token ?? null)} />
+            alVerPrincipal={() => setVisorToken(f.a.token ?? null)}
+            alPegar={(t) => pegarEnAnexo(iAnexo, anexo, t)} alCopiarPrompt={copiarPromptRecibido} />
         )}
         {conDatos && !anexo && f.datos && (
           <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.25, minWidth: 0 }}>

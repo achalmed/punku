@@ -26,6 +26,20 @@ import ContentPasteIcon from '@mui/icons-material/ContentPaste'
 import { tipologia, tipologiaParaPrompt } from './modelo'
 import { api } from '@qillqa/tiqsi'
 
+/** Copia al portapapeles el prompt de recepción con la tipología vigente al final (2026-11-07: un tipo nuevo de
+ *  `tipologia.yml` llega al prompt sin editarlo) → qué decirle a la persona. Es UN SOLO prompt: el de la ficha, el de la
+ *  subida y el de un anexo suelto son el mismo; lo que cambia es sobre cuántos documentos se corre (2026-12-07). */
+export async function copiarPromptRecibido(): Promise<string> {
+  try {
+    const p = await api<{ texto: string }>('/api/pegar/prompt/documento-recibido')
+    const t = await tipologia().then(tipologiaParaPrompt).catch(() => '')
+    await navigator.clipboard.writeText(p.texto + t)
+    return 'Prompt copiado.'
+  } catch {
+    return 'No se pudo copiar el prompt.'
+  }
+}
+
 export interface EstadoPegado {
   fase: 'vacio' | 'pendiente' | 'leyendo' | 'aplicado' | 'error'
   /** El error en palabras, o el resumen de lo aplicado. */
@@ -47,17 +61,7 @@ export default function PegadoDirecto({ texto, estado, alCambiar, alAplicar, var
   enFicha?: boolean
 }) {
   const [copiado, setCopiado] = useState('')
-  const copiarPrompt = async () => {
-    try {
-      const p = await api<{ texto: string }>('/api/pegar/prompt/documento-recibido')
-      // Con la tipología vigente al final (2026-11-07): un tipo nuevo de tipologia.yml llega al prompt sin editarlo.
-      const t = await tipologia().then(tipologiaParaPrompt).catch(() => '')
-      await navigator.clipboard.writeText(p.texto + t)
-      setCopiado('Prompt copiado.')
-    } catch {
-      setCopiado('No se pudo copiar el prompt.')
-    }
-  }
+  const copiarPrompt = () => void copiarPromptRecibido().then(setCopiado)
   // En la ficha, la caja va en una ventana pequeña; se cierra sola cuando el resultado quedó guardado.
   const [abierta, setAbierta] = useState(false)
   // En la subida, tras aplicar, lo pegado se esconde en una línea; se vuelve a ver para corregirlo.
@@ -92,7 +96,7 @@ export default function PegadoDirecto({ texto, estado, alCambiar, alAplicar, var
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap', '@media (pointer: coarse)': { '& .MuiButton-root': { minHeight: 40 } } }}>
           <Button size="small" variant="outlined" startIcon={<ContentPasteIcon fontSize="small" />} onClick={() => setAbierta(true)}
             title="También se puede pegar en cualquier parte de esta ficha">Pegar el resultado</Button>
-          <Button size="small" startIcon={<ContentCopyIcon fontSize="small" />} onClick={() => void copiarPrompt()}>Copiar el prompt</Button>
+          <Button size="small" startIcon={<ContentCopyIcon fontSize="small" />} onClick={copiarPrompt}>Copiar el prompt</Button>
           {copiado && <Typography variant="caption" color="text.secondary">{copiado}</Typography>}
         </Box>
         {/* Lo pegado en cualquier parte de la ficha también pasa por aquí: se ve leyendo, el error o lo guardado. */}
@@ -130,7 +134,7 @@ export default function PegadoDirecto({ texto, estado, alCambiar, alAplicar, var
         {enLinea && <Button size="small" sx={discreto} onClick={() => setVerTexto(true)}>Ver lo pegado</Button>}
         {enLinea && <Button size="small" sx={discreto} onClick={() => alAplicar(texto)}>Volver a leer</Button>}
         <Button size="small" sx={estado.fase === 'aplicado' ? discreto : undefined} startIcon={estado.fase === 'aplicado' ? undefined : <ContentCopyIcon fontSize="small" />}
-          onClick={() => void copiarPrompt()}>Copiar el prompt</Button>
+          onClick={copiarPrompt}>Copiar el prompt</Button>
       </Box>
       {!enLinea && (
         <Typography variant="caption" color="text.secondary">

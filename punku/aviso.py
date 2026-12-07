@@ -7,7 +7,10 @@ El aviso lo compone el anfitrión (Qillqa, `redaccion_chat.recibido`) con la fic
 - `claves(...)`: lo que la ficha del contrato suma para el aviso (naturaleza, a quién va dirigido, tipo de respuesta,
   delegación, acción y prioridad confirmadas, el texto escrito a mano); lo usan `contrato._ficha` y la vista previa (pura);
 - `vista_previa(ficha)`: la ficha como está en pantalla → el texto que saldrá, por «redaccion.v1».`vista_previa_recibido`,
-  y el tema (el que eligió la persona o el de la regla). Sin anfitrión que lo componga, `disponible: False`.
+  y el tema (el que eligió la persona o el de la regla). Sin anfitrión que lo componga, `disponible: False`;
+- `reenviar(...)` y lo programado: volver a enviarlo con los datos de hoy (2026-11-15);
+- `gobierno_telegram()` y `quitar_de_telegram(...)`: quitar del grupo la copia de un aviso desde la ficha, sin tocar el
+  recibido (2026-12-07).
 """
 from __future__ import annotations
 
@@ -218,3 +221,50 @@ async def bucle_programados(intervalo: int = 60) -> None:
         except Exception:  # noqa: BLE001
             logging.getLogger("qillqa.entradas").exception("Mesa de Partes: falló la revisión de los avisos programados")
         await asyncio.sleep(intervalo)
+
+
+# --- quitar del grupo de Telegram la copia de un aviso (2026-12-07) ----------------------------------------------------------
+# El 2026-12-07, al querer borrar UN aviso del bot desde Telegram Desktop, se marcó «Delete all from Qillqa»: la casilla de
+# moderación de Telegram borró TODOS los mensajes del bot en TODOS los temas. Ese menú no se puede cambiar, así que lo que
+# Qillqa manda al grupo se gobierna desde la ficha del recibido (decisión de Edison). Quitar la copia NO TOCA NADA del
+# recibido: el aviso sigue en el chat y el documento, igual. Lo hace el anfitrión («redaccion.v1», que a su vez se lo pide al
+# chat); mientras el chat no sepa hacerlo, la ficha ofrece la acción apagada con su motivo y nunca da error.
+
+
+async def _esperar(valor):
+    """El resultado de una función del anfitrión, sea sincrónica o asíncrona."""
+    import inspect
+
+    return await valor if inspect.isawaitable(valor) else valor
+
+
+async def gobierno_telegram() -> dict:
+    """¿Se puede quitar desde aquí la copia que un aviso tiene en el grupo? → {puede, motivo}, para la línea de la ficha."""
+    from tiqsi.modulo import opcional
+
+    redaccion = opcional("redaccion.v1")
+    if redaccion is None or "telegram_gobernable" not in dir(redaccion):
+        return {"puede": False, "motivo": "El aviso lo publica Qillqa: desde aquí no se puede tocar su copia en Telegram."}
+    try:
+        r = dict(await _esperar(redaccion.telegram_gobernable()) or {})
+    except Exception:  # noqa: BLE001
+        import logging
+
+        logging.getLogger("qillqa.entradas").exception("Mesa de Partes: no se pudo preguntar si Telegram se gobierna desde aquí")
+        return {"puede": False, "motivo": "No se pudo consultar el estado del chat."}
+    return {"puede": bool(r.get("puede")), "motivo": str(r.get("motivo") or "")}
+
+
+async def quitar_de_telegram(eid: int, mensaje_id: int) -> dict:
+    """Saca del grupo la copia del aviso `mensaje_id`, que tiene que ser uno de ESTE recibido. → {quitado, motivo}; nunca
+    levanta por lo que el chat no pueda. ValueError si el aviso no es de este recibido."""
+    from tiqsi.modulo import opcional
+
+    redaccion = opcional("redaccion.v1")
+    if redaccion is None or "quitar_de_telegram" not in dir(redaccion):
+        return {"quitado": False, "motivo": "El aviso lo publica Qillqa: desde aquí no se puede tocar su copia en Telegram."}
+    avisos = await _esperar(redaccion.avisos_de_recibido(f"entrada:{int(eid)}")) if "avisos_de_recibido" in dir(redaccion) else []
+    if int(mensaje_id) not in {int(a["id"]) for a in avisos or []}:
+        raise ValueError("Ese aviso no es de este documento recibido.")
+    r = dict(await _esperar(redaccion.quitar_de_telegram(int(mensaje_id))) or {})
+    return {"quitado": bool(r.get("quitado")), "motivo": str(r.get("motivo") or "")}

@@ -17,6 +17,8 @@ la capacidad no está (Punku solo, con el anfitrión mínimo):
   allí se anota sin deshacer lo de Punku (la conciliación lo vuelve a intentar).
 - «biblioteca.v1» (la aprovecha, 2026-11-18): la norma que llega como anexo, ¿ya está en la biblioteca Calibre? y la ruta
   de su PDF para enlazarla (punku/normas.py, `archivo.enlazar_a`); sin ella, la norma se guarda como cualquier anexo.
+- «conversaciones.v1» (la aprovecha, 2026-12-07): de cada recibido, si su aviso sigue en el grupo de Telegram, si lo
+  tuvo y se quitó, o si nunca salió (`copias_telegram`); sin ella, la bandeja no pinta esa marca (no dice «sin copia»).
 
 La campana y los eventos de las reglas no se piden: salen por su bandeja (servicios/punku_eventos.py).
 """
@@ -303,3 +305,38 @@ def pdf_de_biblioteca(calibre_id: int) -> dict | None:
     except Exception:  # noqa: BLE001
         log.warning("La biblioteca no dio el PDF del libro %s.", calibre_id, exc_info=True)
         return None
+
+
+# --- el chat: ¿el aviso de este recibido sigue en el grupo de Telegram? (2026-12-07) ------------------------------
+
+
+async def copias_telegram(entidades) -> dict[str, list[dict]] | None:
+    """{entidad: [copia]} de lo que el chat publicó en el grupo de Telegram, en UNA sola lectura para toda la página.
+
+    El 2026-12-07 una secretaria marcó en Telegram Desktop la casilla de moderación que borra TODOS los mensajes del
+    bot, y nadie supo de qué recibidos se había ido el aviso. El dato estaba anotado desde noviembre; esto es lo que lo
+    trae a la bandeja. Cada copia: {mensaje_id, canal_id, tema, copia_id, enviado_en, quitado_en}.
+
+    `None` (no `{}`) cuando el chat no puede contestar: sin «conversaciones.v1», sin esa operación todavía o si falla.
+    La lista lo distingue a propósito: un `{}` significa «ninguno de estos salió al grupo», y `None`, «no se sabe», que
+    se pinta sin marca y sin hueco en la fila."""
+    claves = [str(e) for e in entidades or () if e]
+    if not claves:
+        return {}
+    chat = opcional("conversaciones.v1")
+    if chat is None:
+        return None
+    try:
+        filas = await chat.copias_telegram(claves)
+    except AttributeError:
+        # El chat está, pero su versión todavía no ofrece esta operación: la marca no se pinta.
+        return None
+    except Exception:  # noqa: BLE001 — la bandeja se abre igual, sin la marca
+        log.warning("El chat no respondió por las copias en el grupo de %s recibidos.", len(claves), exc_info=True)
+        return None
+    salida: dict[str, list[dict]] = {c: [] for c in claves}
+    for fila in filas or ():
+        clave = str((fila or {}).get("entidad") or "")
+        if clave in salida:
+            salida[clave].append(dict(fila))
+    return salida

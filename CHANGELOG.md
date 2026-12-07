@@ -6,6 +6,81 @@ estado: activo
 
 ## [Unreleased]
 
+- **Un anexo largo se completa pegando su propio resultado** (2026-12-07, Edison: «podemos tener una opción aquí de
+  pegar prompt… para documentos específicos… cuando son demasiado extensos y no fueron leídas por completo y faltaron
+  datos»). La ficha de cada anexo tiene **«Pegar para este anexo»**: una ventana donde se pega el resultado del prompt
+  corrido sobre ESE archivo solo. Llena únicamente esa ficha; ni el documento principal ni los demás anexos se tocan.
+  - Es **el mismo prompt de siempre**, el de recepción (`documento-recibido`), y la ventana lo dice y lo copia: lo
+    único que cambia es sobre cuántos documentos se corre. No hay un «prompt específico» aparte que aprender.
+  - `POST /api/entradas/pegar/anexo` lee el bloque con el puerto de pegado y devuelve la ficha del archivo. Lo pegado
+    manda sobre lo que trajo la corrida del envío —que es justo lo que se viene a corregir—, y lo que el resultado no
+    trae se queda como estaba, para no borrar lo que una persona ya escribió a mano.
+  - Si el resultado nombra otro archivo, **avisa y aplica igual** (`entradas.parecen_el_mismo_archivo`): el prompt a
+    veces llama al adjunto por su documento («Informe N° 0587-2025-EF») y no por su archivo, así que dudar no puede
+    costar el pegado. Lo que no es el formato no se aplica y la ventana dice por qué.
+
+- **La ficha de un anexo venía vacía porque el contrato no la pedía entera** (2026-12-07, Edison: «mira el resultado
+  del prompt, no está siendo completo… debería dar toda la información»). No era que la IA leyera solo las primeras
+  páginas: `ficha_anexo` del esquema `documento-recibido` declaraba **seis** claves y la pantalla muestra **quince**,
+  así que quien firma, el cargo, la entidad, a quién va dirigido, la referencia, qué pide, el plazo y las
+  observaciones del anexo se descartaban al validar. El esquema pasa a la **versión 17** con las quince (sin
+  `categoria`: la categoría es la relación del ENVÍO con el despacho, y la de un anexo es ser anexo) y el prompt 13
+  sube a **6.4.0** para entregarlas, leídas en el anexo mismo y nunca copiadas del principal.
+
+- **La ficha ya no repite lo del aviso de Telegram** (2026-12-07): `avisos_chat` salió de la ficha y del modelo; quien
+  lo dice es la línea de Telegram, que además sabe si la copia se quitó del grupo.
+
+- **La ficha dice qué tiene este recibido en Telegram, y lo gobierna** (2026-12-07). En Telegram Desktop, al querer
+  borrar UN aviso del bot, se marcó «Delete all from Qillqa»: la casilla de moderación que borra TODOS los mensajes del
+  bot en TODOS los temas. Ese menú es de Telegram y no se puede cambiar, así que lo que Qillqa manda al grupo se
+  gobierna desde aquí (decisión de Edison; nada de botones dentro de los mensajes de Telegram).
+  - **Una línea tenue en la ficha** (`EstadoTelegram.tsx`, con sus reglas puras en `estadoTelegram.ts` y su prueba):
+    en qué tema está el aviso y desde cuándo, cuántos anteriores hay, el envío programado si lo hay, o que no hay
+    ninguno. Y qué fue de su copia en el grupo cuando el chat lo informa: «ya sin copia en Telegram» si se quitó, «no
+    salió al grupo» si nunca salió; si el chat no sabe decirlo, no se afirma nada de la copia.
+  - **Quitar de Telegram** (`POST /api/entradas/{id}/aviso/quitar`, `aviso.quitar_de_telegram`): saca del grupo la
+    copia de ese aviso y NO TOCA NADA del recibido —el aviso sigue en el chat y el documento, igual—; se confirma
+    antes y queda en la bitácora. Solo se quita un aviso DE ESE recibido (si no, 422): cualquier id sacaría del grupo
+    la copia de un aviso ajeno.
+  - **Volver a enviar** (2026-11-15) sale de la cabecera y vive en esa misma línea: una sola orientación por pantalla.
+  - Lo hace el anfitrión por «redaccion.v1» (`telegram_gobernable`, `quitar_de_telegram`, y `avisos_de_recibido` con
+    el estado de cada copia), como todo lo del chat. Cuando no hay copia que quitar, la acción se ve apagada con el
+    motivo de ESE aviso («nunca salió al grupo») antes que con el general («el puente está apagado»); mientras el chat
+    no sepa quitarla, con su motivo. Nunca da error.
+
+- **La bandeja dice de cuáles se fue el mensaje del grupo** (2026-12-07, Edison: «un indicador sutil que diga, registro
+  por registro, si tiene mensaje en Telegram y cuál, de manera que cuando se elimine el mensaje pueda saber de cuáles se
+  eliminó»). Ese mismo día una secretaria quiso borrar UN aviso del bot desde Telegram Desktop y marcó «Delete all
+  from …», la casilla de moderación que borra todos los mensajes del bot en todos los temas del grupo; después nadie
+  supo qué recibidos se habían quedado sin su aviso. El dato estaba anotado desde noviembre y nunca había llegado a la
+  pantalla.
+  - **Una lectura por página, nunca una por fila**: `puertos.copias_telegram(entidades)` pide al chat
+    («conversaciones.v1», que pasa a `aprovecha`) las copias de TODOS los recibidos de la página de una vez y las
+    reparte por entidad (`entrada:<id>`); `GET /api/entradas` las devuelve en `copias_telegram` de cada ítem.
+  - **«No se sabe» no es «no tiene»**: sin el chat, sin esa operación todavía o si falla, el puerto devuelve `None`, el
+    campo NO viaja y la fila no pinta marca alguna. Con el chat, una lista vacía sí es una respuesta («nunca salió»).
+    De esa distinción depende que la bandeja no afirme algo falso cuando el chat está apagado (`tests/test_copias_telegram.py`).
+  - **La marca es de Tiqsi** (`MarcaCopiaTelegram` de `@qillqa/tiqsi/estilo`, lógica pura en `copiasTelegram.ts`), para
+    que Gestión documental y Agenda la dibujen igual: un punto apagado si el mensaje está en el grupo, un ARO HUECO en
+    tinta si lo tuvo y se quitó, una raya apagada si nunca salió. Ni pastillas, ni colores, ni emojis; qué dice cada
+    signo, al pasar el ratón o al mantener el dedo.
+  - **Fuera del flujo de la fila**, dentro del `pr` que ya reservaba: así queda alineada de fila en fila (se recorre la
+    lista de un vistazo) y NINGUNA fila crece un renglón por llevarla. Probado el 2026-12-07 con los 53 recibidos de la
+    instancia de prueba a 1440, 768 y 375 px: en el flujo apretaba lo de al lado («Respon der») y a 375 px el borde la
+    cortaba, así que las palabras del rótulo quedaron para el detalle y para listas anchas (`palabras`).
+
+- **«recibidos.v1» sabe corregir la ficha de un recibido con un resultado de prompt pegado** (2026-12-07, pedido de
+  Edison a Qillqa: «actualizar la información de documentos recibidos con prompts para no eliminar un registro y
+  subir de nuevo»). `actualizar_por_pegado(entrada_id, campos, usuario_id, pegado, de_donde)` guarda solo los campos
+  que recibe por la misma puerta que usa la web al volver a pegar (`aplicar_cambio`, 2026-11-17) y anota en la nota
+  del recibido y en la bitácora quién lo hizo, cuándo y qué datos cambiaron. Lo que el sistema asignó al recibir o lo
+  que decide una persona por su propia puerta (`NO_DESDE_PEGADO`: el número de registro, la serie, el estado, el
+  expediente, los vínculos, el responsable, la fecha de recepción, el canal) se **rechaza aunque el llamador lo
+  mande**, sin escribir nada: Qillqa ya lo filtra y esta es la segunda línea. `buscar(…)` acepta además `registro`,
+  para hallar un recibido por su número de la Mesa de Partes («REC-2026-00224»), que es como la persona lo nombra en
+  el bloque. Quien decide y enseña el antes y el después es Qillqa (`app/servicios/pegado/actualizar.py` y
+  `POST /api/pegar/corregir-recibido`); aquí solo está la escritura.
+
 - **La lista dice qué toca y qué falta** (2026-12-07, Edison, sobre la pantalla de recibidos: «en este cuadro deben ser
   dos grupos creo, primero nuestras acciones o de nosotros, segundo las acciones de otro, para que sea más ordenado»;
   «aquí podemos agregar una sección que diga por agendar, para ver las que faltan agendar, y otro también para

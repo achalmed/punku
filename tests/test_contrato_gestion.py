@@ -406,3 +406,40 @@ def test_en_la_mesa_virtual_el_remitente_no_lee_el_motivo_interno(de_verdad, mon
 
 async def _sin_nada():
     return None
+
+
+# --- un bloque pegado que corrige un recibido ya registrado (2026-12-07) -----------------------------------------------
+
+def test_lo_que_el_sistema_asigno_no_entra_por_la_puerta_del_pegado(mesa):
+    """La puerta rechaza lo intocable aunque el llamador lo mande, y no escribe nada (Qillqa ya lo filtra: esta es la
+    segunda línea). El motivo dice qué fue y adónde ir."""
+    for campo, valor in (("estado", "archivada"), ("registro_numero", 7), ("responsable_id", 9),
+                         ("responde_a_documento_id", 41), ("fecha_recepcion", "2026-01-01")):
+        with pytest.raises(ValueError) as e:
+            _corre(contrato.actualizar_por_pegado(5, {"asunto": "Otro", campo: valor}, 4))
+        assert campo in str(e.value) and "Mesa de Partes" in str(e.value)
+    assert mesa.llamadas == []
+
+
+def test_un_pegado_sin_ningun_dato_no_toca_el_recibido(mesa):
+    with pytest.raises(ValueError, match="no cambia ningún dato"):
+        _corre(contrato.actualizar_por_pegado(5, {}, 4))
+    assert mesa.llamadas == []
+
+
+def test_corrige_la_ficha_y_lo_anota_en_la_nota_y_en_la_bitacora(de_verdad, monkeypatch):
+    from punku import eventos as punku_eventos
+
+    bitacora = []
+    monkeypatch.setattr(punku_eventos, "bitacora",
+                        lambda _s, uid, accion, detalle="": bitacora.append((uid, accion, detalle)))
+    e = de_verdad.entrada
+    e.nota = "Llegó por mesa de partes."
+    ficha = _corre(contrato.actualizar_por_pegado(5, {"asunto": "Pedido de información sobre el canal",
+                                                      "remitente": "Ana Quispe"}, 4))
+    assert e.asunto == "Pedido de información sobre el canal" and e.remitente == "Ana Quispe"
+    # La historia no se pierde: la nota anterior sigue y debajo queda quién, cuándo y qué cambió.
+    assert e.nota.startswith("Llegó por mesa de partes.\n2026-11-10 Persona Cuatro: ficha actualizada desde")
+    assert "(2 dato(s): asunto, remitente)" in e.nota
+    assert bitacora and bitacora[0][1] == "entradas" and "ficha actualizada" in bitacora[0][2]
+    assert ficha["id"] == 5

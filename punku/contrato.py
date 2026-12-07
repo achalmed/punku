@@ -136,13 +136,23 @@ async def citables(limite: int = 2000, con_texto: bool = False) -> list[dict]:
         return [{**_ficha(e, con_texto), **({"paginas": e.paginas, "archivo": e.archivo or ""} if con_texto else {})} for e in filas]
 
 
-async def buscar(std: str = "", documento: str = "") -> dict | None:
-    """Por n.º STD (exacto, solo cifras) o, si no, por el número del documento (el más parecido de los que lo llevan)."""
+async def buscar(std: str = "", documento: str = "", registro: str = "") -> dict | None:
+    """Por n.º de registro de la Mesa de Partes («REC-2026-00224», exacto), por n.º STD (exacto, solo cifras) o, si no,
+    por el número del documento (el más parecido de los que lo llevan). `registro` llegó el 2026-12-07, con el bloque
+    pegado que corrige un recibido ya registrado (Qillqa, «registro.v1»): es como la persona nombra el recibido."""
     import re
 
     async with SesionPunku() as sesion:
         hallada = None
+        m = re.match(r"^REC[-\s]?(\d{4})[-\s]?(\d{1,6})$", str(registro or "").strip(), re.I)
+        if m:
+            hallada = (await sesion.execute(select(Entrada).where(Entrada.registro_anio == int(m.group(1)),
+                                                                  Entrada.registro_numero == int(m.group(2))))).scalars().first()
+            if hallada is None:
+                return None
         std = "".join(ch for ch in (std or "") if ch.isdigit())
+        if hallada is not None:
+            return _ficha(hallada, False)
         if std:
             hallada = (await sesion.execute(select(Entrada).where(Entrada.std_numero == std))).scalars().first()
         if hallada is None and documento:
@@ -1211,6 +1221,48 @@ async def cambiar_materia(entrada_id: int, materia: str | None, usuario_id: int)
     return await _gestionar(entrada_id, usuario_id, paso)
 
 
+# Lo que un resultado de prompt pegado NO cambia nunca, lo diga quien lo diga (2026-12-07, con la actualización de un
+# recibido desde un bloque pegado): lo asignó el sistema al recibir, o lo decide una persona por su propia puerta
+# (archivar, asignar, vincular, ampliar el plazo). La puerta lo rechaza aunque el llamador lo mande.
+NO_DESDE_PEGADO = ("registro_anio", "registro_numero", "serie", "estado", "atencion", "expediente", "expediente_id",
+                   "responsable_id", "responde_a_documento_id", "respuesta_documento_id", "fecha_recepcion", "via",
+                   "requiere_atencion", "archivada_en", "respondida_en", "ampliaciones", "creado_por", "creado_en")
+
+
+async def actualizar_por_pegado(entrada_id: int, campos: dict, usuario_id: int, pegado: dict | None = None,
+                                de_donde: str = "un resultado de prompt pegado") -> dict:
+    """Corrige la ficha de un recibido YA REGISTRADO con lo que trae un resultado de prompt, por la misma puerta que usa
+    la web al volver a pegar (`aplicar_cambio`, 2026-11-17): guarda solo los campos de `campos`, deja lo del pegado
+    anterior reemplazado (`pegado`: `ficha_extra`, `identificadores`, `fichas_anexos`) y anota en la nota y en la
+    bitácora quién lo hizo y cuándo. Lo que el sistema asignó no se toca (`NO_DESDE_PEGADO`): si viene, se rechaza
+    entero y no se escribe nada. → la ficha completa ya cambiada.
+
+    Lo usa Qillqa por «recibidos.v1» cuando un bloque `documento-recibido` dice a qué recibido corrige
+    (`app/servicios/pegado/actualizar.py`): así se actualiza en su sitio en vez de borrar el registro y subirlo de nuevo
+    (2026-12-07, Edison)."""
+    from punku import eventos as punku_eventos
+    from punku.api_entradas import aplicar_cambio
+
+    dados = {k: v for k, v in (campos or {}).items()}
+    prohibidos = [k for k in dados if k in NO_DESDE_PEGADO]
+    if prohibidos:
+        raise ValueError("Esto no se cambia desde un resultado pegado: " + ", ".join(sorted(prohibidos))
+                         + ". Hágalo en la Mesa de Partes.")
+    if not dados:
+        raise ValueError("El resultado no cambia ningún dato del recibido.")
+
+    async def paso(sesion, e, usuario):
+        quien = usuario.nombre_completo or f"cuenta {usuario.id}"
+        linea = f"{svc.hoy_lima()} {quien}: ficha actualizada desde {de_donde} ({len(dados)} dato(s): {', '.join(sorted(dados))})."
+        datos = {**dados, "nota": (f"{e.nota}\n" if e.nota else "") + linea}
+        await aplicar_cambio(sesion, e, datos, usuario, pegado=pegado or None)
+        punku_eventos.bitacora(sesion, usuario.id, "entradas",
+                               f"Recibido {e.id}: ficha actualizada desde {de_donde} ({', '.join(sorted(dados))})")
+        await sesion.commit()
+
+    return await _gestionar(entrada_id, usuario_id, paso)
+
+
 async def anotar(entrada_id: int, texto: str, usuario_id: int) -> dict:
     """Añade una nota de seguimiento a un recibido: una línea «AAAA-MM-DD Nombre: texto» al final de su nota, sin pisar
     lo que ya dice. Solo toca ese campo. → la ficha completa."""
@@ -1450,4 +1502,6 @@ RECIBIDOS_V1 = _Superficie("recibidos.v1", ("por_atender", "existen", "ficha", "
                                             # La extracción, su mapa y los CUI de un texto (2026-11-14).
                                             "extraccion", "mencionan", "cuis_del_texto",
                                             # Los casos en el Mapa de relaciones (2026-11-14).
-                                            "mapa_casos"))
+                                            "mapa_casos",
+                                            # Un bloque pegado que CORRIGE un recibido ya registrado (2026-12-07).
+                                            "actualizar_por_pegado"))

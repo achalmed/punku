@@ -1241,6 +1241,21 @@ def ruta_de(archivo: str) -> Path | None:
 # repartidos como documentos individuales». El principal es `Entrada.archivo`; los demás, `EntradaArchivo` en orden.
 # Todos viven en la carpeta del recibido y se llaman según la convención de punku/archivo.py.
 
+def parecen_el_mismo_archivo(nombre: str, candidatos: list[str]) -> bool:
+    """¿Alguno de `candidatos` nombra el mismo archivo que `nombre`? (pura). Casa por el nombre sin mayúsculas, tildes ni
+    extensión, entero o contenido, como `fichas_de_anexos`: el prompt a veces llama al adjunto por su documento
+    («Informe N° 0587-2025-EF») y no por su archivo, así que esto AVISA, nunca rechaza. Sin candidatos, cierto: no hay con
+    qué dudar."""
+    def tallo(n: str) -> str:
+        return normalizar(Path(nombre_limpio(str(n or ""))).stem)
+
+    t = tallo(nombre)
+    tallos = [x for x in (tallo(c) for c in candidatos) if x]
+    if not t or not tallos:
+        return True
+    return any(t == o or t in o or o in t for o in tallos)
+
+
 def fichas_de_anexos(fichas: list[dict], nombres: list[str]) -> list[dict]:
     """La ficha de cada anexo según `fichas_anexos` del prompt (esquema v9, 2026-11-07), en el orden de `nombres` (los
     archivos que quedan como anexos), pura: casa por el nombre del archivo (sin mayúsculas, tildes ni extensión) y, lo

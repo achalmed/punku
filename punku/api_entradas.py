@@ -414,8 +414,13 @@ async def listar(
     from punku import etiquetas as etq
 
     autos = await etq.automaticas_de(sesion, list(filas))
+    # Si el aviso de cada uno sigue en el grupo de Telegram (2026-12-07): UNA lectura para toda la página, nunca una
+    # por fila. `None` = el chat no contestó, y entonces `copias_telegram` no viaja y la bandeja no pinta la marca.
+    copias = await puertos.copias_telegram([f"entrada:{e.id}" for e in filas])
     return {"total": total, "items": [{**_resumen(e, nombres, hoy), "mesa": mesa.get(e.id), "n_archivos": 1 + anexos.get(e.id, 0),
-                                       "etiquetas_auto": autos.get(e.id, [])} for e in filas],
+                                       "etiquetas_auto": autos.get(e.id, []),
+                                       **({"copias_telegram": copias.get(f"entrada:{e.id}", [])} if copias is not None else {})}
+                                      for e in filas],
             **({"panel": panel} if panel is not None else {}),
             **({"busqueda": busqueda} if busqueda else {})}
 
@@ -1823,6 +1828,44 @@ def _evento_de(ag: dict) -> dict | None:
     }
 
 
+class PegadoDeAnexo(BaseModel):
+    """El resultado del prompt corrido sobre UN archivo del envío (2026-12-07)."""
+    texto: str = Field(min_length=1, max_length=60000)
+    # Cómo se llama el archivo que se está mirando: solo para el aviso de que el resultado parece de otro.
+    nombre: str = Field("", max_length=300)
+
+
+@router.post("/pegar/anexo")
+async def pegar_anexo(datos: PegadoDeAnexo, usuario: Usuario = Depends(usuario_actual)) -> dict:
+    """El resultado del prompt leído como la ficha de UN SOLO archivo del envío (2026-12-07, Edison: «una opción de pegar
+    prompt, un solo botón que abra una ventana para pegar resultado de prompt, pero para documentos específicos… así
+    pueda actualizar datos faltantes uno por uno, cuando son demasiado extensos y no fueron leídos por completo»).
+
+    Cuando un envío trae un oficio y tres informes de cien páginas, una sola corrida del prompt sobre todo el conjunto
+    deja huecos en los anexos. Entonces se corre el MISMO prompt sobre ese anexo solo y se pega aquí: el bloque describe
+    ese documento, y de él sale su ficha de archivo. No escribe nada ni toca el envío: devuelve la ficha para que la
+    pantalla la ponga en el archivo que se está mirando, y la persona revisa antes de registrar.
+
+    → {ficha, documento, avisos}. 422 si el texto no es el formato."""
+    _puede_escribir(usuario)
+    pegado = puertos.pegado()
+    le = pegado.interpretar(datos.texto, ("documento-recibido",))
+    if not le.valido:
+        raise HTTPException(422, {"codigo": "pegado_invalido", "errores": le.errores, "avisos": le.avisos,
+                                  "formatos": [f for f in pegado.formatos() if f["tipo"] == "documento-recibido"]})
+    val = le.valores
+    ficha = svc.ficha_de_documento(val)
+    avisos = list(le.avisos)
+    # El resultado de OTRO archivo no se rechaza —puede que el prompt llame distinto al adjunto—, pero se dice, que es lo
+    # que deja decidir a quien mira el PDF al lado.
+    nombres = [str(x or "") for x in [val.get("principal"), *(val.get("archivos") or [])] if str(x or "").strip()]
+    if datos.nombre.strip() and nombres and not svc.parecen_el_mismo_archivo(datos.nombre, nombres):
+        avisos.append(f"El resultado nombra «{nombres[0]}» y usted está mirando «{datos.nombre}»: revise que sea el mismo documento.")
+    if not ficha:
+        avisos.append("El resultado no trae ningún dato de la ficha de este documento.")
+    return {"ficha": ficha, "documento": str(val.get("documento") or ""), "avisos": avisos}
+
+
 @router.post("/pegar")
 async def pegar(
     datos: Resumen,
@@ -3012,10 +3055,10 @@ async def ficha(
         **_resumen(e, nombres, svc.hoy_lima()),
         "mesa": (await _mesa(sesion, [e.id])).get(e.id) if e.via == "mesa_virtual" else None,
         "vinculos": await _vinculos(sesion, e),
-        # Qué tiene YA (2026-12-07, Edison: «un indicativo que me haga entender que ya están en la agenda o en la tarea» y
-        # «si ya está en telegram o fue removido»): la Agenda y las Tareas en vivo, y los avisos que siguen en el chat.
+        # Qué tiene YA en la Agenda y en Tareas, en vivo (2026-12-07, Edison: «un indicativo que me haga entender que ya
+        # están en la agenda o en la tarea»). Lo del aviso de Telegram lo dice `EstadoTelegram` por su propio camino,
+        # que además sabe si lo quitaron: la ficha no vuelve a preguntarlo.
         "vinculado": await plazos.lo_vinculado(e.id),
-        "avisos_chat": await _avisos_del_chat(e.id),
         "tiene_pdf": svc.ruta_de(e.archivo) is not None,
         "versiones": await _versiones(sesion, e.id),
         "archivos": await _archivos(sesion, e),
@@ -4029,13 +4072,41 @@ async def _avisos_del_chat(eid: int) -> list[dict]:
 
 @router.get("/{eid}/aviso/mensajes")
 async def avisos_anteriores(eid: int, _: Usuario = Depends(usuario_actual), sesion: AsyncSession = Depends(obtener_sesion_punku)) -> dict:
-    """Los avisos del chat sobre el recibido (para citar uno al volver a enviarlo) y lo programado, si hay."""
+    """Los avisos del chat sobre el recibido (la línea de Telegram de la ficha y, al volver a enviarlo, cuál citar), lo
+    programado si hay, y si su copia del grupo se puede quitar desde aquí."""
     e = await _entrada(sesion, eid)
     redaccion = opcional("redaccion.v1")
     from punku import aviso
 
     return {"mensajes": await _avisos_del_chat(e.id), "programado": (e.ficha_extra or {}).get(aviso.PROGRAMADO),
-            "disponible": redaccion is not None and "reenviar_recibido" in dir(redaccion)}
+            "disponible": redaccion is not None and "reenviar_recibido" in dir(redaccion),
+            # Si la copia del grupo se puede quitar desde aquí, y por qué no (2026-12-07): la línea de Telegram de la ficha.
+            "telegram": await aviso.gobierno_telegram()}
+
+
+class QuitarDeTelegram(BaseModel):
+    """Cuál de los avisos del recibido deja de verse en el grupo de Telegram (2026-12-07)."""
+    mensaje_id: int
+
+
+@router.post("/{eid}/aviso/quitar")
+async def quitar_aviso_de_telegram(eid: int, datos: QuitarDeTelegram, usuario: Usuario = Depends(usuario_actual),
+                                   sesion: AsyncSession = Depends(obtener_sesion_punku)) -> dict:
+    """Saca del grupo de Telegram la copia de un aviso de este recibido y NO CAMBIA NADA MÁS: el aviso sigue en el chat y el
+    documento, igual (2026-12-07, Edison, tras el «Delete all from Qillqa» que borró todos los mensajes del bot). Queda en la
+    bitácora quién lo quitó. → {quitado, motivo}."""
+    from punku import aviso
+
+    _puede_escribir(usuario)
+    e = await _entrada(sesion, eid)
+    try:
+        r = await aviso.quitar_de_telegram(e.id, datos.mensaje_id)
+    except ValueError as error:
+        raise HTTPException(422, str(error)) from error
+    if r["quitado"]:
+        punku_eventos.bitacora(sesion, usuario.id, "entradas", f"Recibido {e.id}: el aviso {datos.mensaje_id} se quitó de Telegram")
+        await sesion.commit()
+    return r
 
 
 @router.post("/{eid}/aviso/reenviar")
