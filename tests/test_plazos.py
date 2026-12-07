@@ -144,3 +144,43 @@ def test_al_dia_cierra_y_reabre(monkeypatch):
     assert asyncio.run(plazos.al_dia(Sesion())) == 0   # no antes de CADA segundos
     agenda[2] = {"fecha": "2026-12-04", "confirmado": True}   # se reprogramó
     assert asyncio.run(plazos.al_dia(Sesion(), forzar=True)) == 1 and concierto.requiere_atencion is True
+
+
+def test_lo_vinculado_dice_la_agenda_y_las_tareas_con_un_solo_de_nodo(monkeypatch):
+    """La ficha pregunta en vivo qué tiene el recibido (2026-12-07, Edison: «un indicativo que me haga entender que ya
+    están en la agenda o en la tarea»), y lee el grafo UNA sola vez."""
+    import asyncio
+
+    import tiqsi.modulo
+
+    veces = []
+
+    class Vinculos:
+        async def de_nodo(self, nodo):
+            veces.append(nodo)
+            return [{"origen": "evento:9"}, {"origen": "tarea:2"}, {"origen": "tarea:3"}, {"origen": "doc:7"}]
+
+    class Agenda:
+        async def evento(self, _id):
+            return {"estado": "confirmado", "inicio": "2026-12-12T09:00", "fin": "2026-12-12T10:00", "recurrencia": None}
+
+    class Tareas:
+        async def tarea(self, tid):
+            return {"estado": "hecha"} if tid == 2 else {"estado": "pendiente"}
+
+    monkeypatch.setattr(tiqsi.modulo, "opcional",
+                        lambda n: {"vinculos.v1": Vinculos(), "agenda.v1": Agenda(), "tareas.v1": Tareas()}.get(n))
+    dice = asyncio.run(plazos.lo_vinculado(5))
+    assert dice["agenda"] == {"fecha": "2026-12-12", "confirmado": True}
+    assert dice["tareas"] == {"abiertas": 1, "hechas": 1}
+    assert veces == ["entrada:5"]
+
+
+def test_sin_tareas_y_agenda_montada_no_se_afirma_que_falta(monkeypatch):
+    """`None` es «no se pudo saber», distinto de «no tiene»: la pantalla calla antes que decir que falta."""
+    import asyncio
+
+    import tiqsi.modulo
+
+    monkeypatch.setattr(tiqsi.modulo, "opcional", lambda _n: None)
+    assert asyncio.run(plazos.lo_vinculado(5)) == {"agenda": None, "tareas": None}

@@ -6,6 +6,29 @@ estado: activo
 
 ## [Unreleased]
 
+- **La lista dice qué toca y qué falta** (2026-12-07, Edison, sobre la pantalla de recibidos: «en este cuadro deben ser
+  dos grupos creo, primero nuestras acciones o de nosotros, segundo las acciones de otro, para que sea más ordenado»;
+  «aquí podemos agregar una sección que diga por agendar, para ver las que faltan agendar, y otro también para
+  conocimiento, otro atendidos»; «aquí podemos filtrar por un rango de fecha»). La franja era una ristra de cifras sin
+  orden: ahora se lee en dos grupos, **nos toca** (por atender, vencidos, demorados, por agendar, para conocimiento, por
+  confirmar, atendidos) y **de otros** (respuestas, respuestas faltan), y suma las tres cifras que faltaban. Cada una
+  sigue filtrando la lista; `por agendar` y `atendidos` traen filtros nuevos a `GET /api/entradas` (`sin_agendar`,
+  `estado=atendidas`), y la lista acepta además `hasta`, que con `desde` arma el **rango de fechas** del botón nuevo
+  (`RangoFechas.tsx`, con «Este mes», «Mes pasado» y «Este año»).
+  - **Qué falta se ve sin abrir nada** (Edison: «si falta por agendar, un indicativo»; «un indicativo que me permita
+    saber si ya está en Telegram o fue removido»; «que haya un indicativo que me haga entender que ya están en la agenda
+    o en la tarea, para saber si ya está en agenda o todavía falta»). En la lista, el recibido que pide fecha y no la
+    tiene se lee «falta agendar» en el color de aviso (`plazos.falta_agendar`, sobre lo que `al_dia` apunta en
+    `ficha_extra.agenda_evento`: barato para cientos de filas). En la ficha, una línea bajo los botones dice lo que ya
+    tiene —«En la agenda el 12/12/2026», «1 tarea pendiente», «Avisado el 05/12/2026»— preguntándolo EN VIVO
+    (`plazos.lo_vinculado`, por «vinculos.v1», «agenda.v1» y «tareas.v1»), porque quien acaba de agendar mira ahora.
+    Lo que no se pudo saber no se dice: sin Tareas y Agenda montada la línea calla, en vez de afirmar que falta.
+    Sin aviso vigente en el chat se lee «Sin aviso en el chat»: la Mesa de Partes no guarda el envío, así que no
+    distingue «nunca se envió» de «lo borraron», y dice lo único que es cierto.
+  - **El detalle marca el tipo de remitente dudoso** (lo que faltaba del 2026-12-07): la ficha ya recibe
+    `remitente_tipo_confianza` y `remitente_evidencia`, así que «Por confirmar» y la cita del membrete se leen también
+    al revisar un recibido ya registrado, no solo al subirlo.
+
 - **Registrar un recibido se lee, ya no se llena** (2026-12-07, Edison: «está demasiado abrumado, lleno de formularios,
   etc., que no permite trabajar, revisar correctamente los datos… lo único que hace es pegar prompt, subir archivo y
   registrar, y eso no está bien… de manera que permita revisar los datos correctos de cada PDF»). La pantalla estaba

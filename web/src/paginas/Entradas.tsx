@@ -65,6 +65,7 @@ import { autosDisponibles, pasaEtiquetas, type ElegidaFiltro } from '../componen
 import { etiquetasAUrl, etiquetasDeUrl, filasAlVolver, guardarDesplazamiento, leerDesplazamiento } from '../componentes/entradas/memoriaLista'
 import { BarraPedidos } from '../componentes/entradas/PedidosInformacion'
 import FranjaCifras from '../componentes/entradas/FranjaCifras'
+import RangoFechas from '../componentes/entradas/RangoFechas'
 import { Buscador, Iniciales, Vacio } from '../componentes/entradas/estilo'
 import { VisorArchivos } from '../componentes/entradas/ArchivosRecibido'
 import Casos from './Casos'
@@ -139,7 +140,11 @@ function FilaEntrada({ e, activa, hoy, orden, alElegir }: { e: Entrada; activa: 
             e.responde_a ? <span key="o" title={e.responde_a.numero}>responde al {numeroCorto(e.responde_a.numero)}</span> : null,
             !e.responde_a && e.responde_a_propuesto_doc
               ? <Box key="op" component="span" sx={{ color: PALETA.avisoOscuro, fontWeight: 600 }} title={e.responde_a_propuesto_doc.numero}>¿responde al {numeroCorto(e.responde_a_propuesto_doc.numero)}?</Box> : null,
-            !e.pedido && e.atencion ? <span key="a">{atencionDe(e.atencion)}</span> : null,
+            // Pide fecha en la Agenda (2026-12-07, Edison: «si falta agendar, un indicativo»): mientras no la tiene se
+            // lee «falta agendar» en el color de aviso; cuando la Agenda ya la tiene, «agendado».
+            e.falta_agendar ? <Box key="ag" component="span" sx={{ color: PALETA.avisoOscuro, fontWeight: 600 }}>falta agendar</Box>
+              : !e.pedido && e.atencion === 'agendar' ? <span key="ag">agendado</span>
+              : !e.pedido && e.atencion ? <span key="a">{atencionDe(e.atencion)}</span> : null,
             e.requiere_revision ? <Box key="r" component="span" sx={{ color: PALETA.avisoOscuro, fontWeight: 600 }}>por revisar</Box> : null,
             e.mesa ? <Box key="m" component="span" sx={{ color: e.mesa.vencido ? PALETA.error : 'inherit' }}>mesa virtual: {e.mesa.estado_texto.toLowerCase()}</Box> : null,
             e.responsable ? <span key="q">{e.responsable}</span> : null,
@@ -242,10 +247,13 @@ function Entradas() {
   // Las cifras de la franja (2026-10-28): lo recibido desde una fecha, las respuestas a documentos nuestros y las
   // vinculaciones por confirmar.
   const desde = consulta.get('desde') ?? ''
+  // El otro extremo del rango de recepción y «los que falta agendar» (2026-12-07).
+  const hasta = consulta.get('hasta') ?? ''
+  const sinAgendar = consulta.get('sin_agendar') === '1'
   const responde = consulta.get('responde') === '1'
   const propuesta = consulta.get('propuesta') === '1'
   // ¿Llegó con filtros de un enlace de siempre (el Inicio, la franja, un pedido)? Entonces el panel empieza vacío.
-  const legado = Boolean(estado || atencion || responsable || campana || vencidas || demoradas || porVencer || via || pedido || institucion || desde || responde || propuesta)
+  const legado = Boolean(estado || atencion || responsable || campana || vencidas || demoradas || porVencer || via || pedido || institucion || desde || hasta || sinAgendar || responde || propuesta)
   // Memoizada por su texto: un objeto nuevo en cada dibujo rehace la carga sin fin.
   const fTexto = consulta.get('f')
   const sel = useMemo(() => seleccionDeUrl(fTexto, legado ? {} : SELECCION_INICIAL), [fTexto, legado])
@@ -290,6 +298,8 @@ function Entradas() {
     if (pedido) p.set('pedido', pedido)
     if (institucion) p.set('institucion', institucion)
     if (desde) p.set('desde', desde)
+    if (hasta) p.set('hasta', hasta)
+    if (sinAgendar) p.set('sin_agendar', 'true')
     if (responde) p.set('responde', 'true')
     if (propuesta) p.set('propuesta', 'true')
     p.set('limite', String(POR_PAGINA))
@@ -298,7 +308,7 @@ function Entradas() {
     p.set('f', JSON.stringify(sel))
     if (universo) p.set('universo', 'true')
     return p
-  }, [q, estado, atencion, responsable, vencidas, demoradas, porVencer, campana, via, pedido, institucion, desde, responde, propuesta, orden, etiquetasManuales, sel, universo])
+  }, [q, estado, atencion, responsable, vencidas, demoradas, porVencer, campana, via, pedido, institucion, desde, hasta, sinAgendar, responde, propuesta, orden, etiquetasManuales, sel, universo])
 
   // Dónde se quedó la lista (2026-11-13): se lee al montar, la primera carga trae las filas que había y, ya dibujadas, se
   // vuelve a ese punto; desde ahí se guarda al desplazarse (en la lista, en la PC; en la ventana, en el celular).
@@ -412,14 +422,15 @@ function Entradas() {
     pedido ? (pedido === 'todos' ? 'respuestas a pedidos' : PEDIDOS.find((x) => x.v === pedido)?.t ?? pedido) : '',
     atencion ? atencionDe(atencion) : '',
     responsable === 'yo' ? 'a mi cargo' : responsable === 'sin' ? 'sin responsable' : responsable ? equipo.find((m) => String(m.id) === responsable)?.nombre_completo ?? 'un responsable' : '',
-    campana ? `campaña «${campana}»` : '', vencidas ? 'vencidos' : '', demoradas ? 'demorados' : '', porVencer ? 'por vencer' : '', via === 'mesa_virtual' ? 'mesa virtual' : '', desde ? `desde el ${desde}` : '',
+    campana ? `campaña «${campana}»` : '', vencidas ? 'vencidos' : '', demoradas ? 'demorados' : '', porVencer ? 'por vencer' : '', via === 'mesa_virtual' ? 'mesa virtual' : '', sinAgendar ? 'por agendar' : '',
+    desde && hasta ? `recibidos del ${desde} al ${hasta}` : desde ? `desde el ${desde}` : hasta ? `hasta el ${hasta}` : '',
     responde ? 'responden a un oficio nuestro' : '', propuesta ? 'vinculación por confirmar' : '',
   ].filter(Boolean)
   // La vista con que se abre (todo menos lo archivado, `SELECCION_INICIAL`) no es un filtro puesto (2026-11-14, Edison: al
   // entrar aparecía «Quitar filtros» sin que nadie hubiera filtrado): solo cuenta lo que la persona cambió.
   const puestos = panel ? resumenFacetas(panel.facetas, sinLaInicial(sel, SELECCION_INICIAL)) : []
   const filtrosActivos = deEnlace.length + puestos.length
-  const LEGADO = ['estado', 'atencion', 'responsable', 'campana', 'vencidas', 'demoradas', 'por_vencer', 'via', 'pedido', 'institucion', 'desde', 'responde', 'propuesta']
+  const LEGADO = ['estado', 'atencion', 'responsable', 'campana', 'vencidas', 'demoradas', 'por_vencer', 'via', 'pedido', 'institucion', 'desde', 'hasta', 'sin_agendar', 'responde', 'propuesta']
   const quitarDeEnlace = () => {
     const c = new URLSearchParams(consulta)
     for (const k of LEGADO) c.delete(k)
@@ -519,6 +530,7 @@ function Entradas() {
           {/* Ordenar y filtrar por etiquetas (2026-11-10, Edison: «poner el botón de ordenar, filtrar, etc. las fichas»). */}
           <FiltroEtiquetas tamano="chico" elegidas={filtroEtiquetas} alCambiar={setFiltroEtiquetas}
             automaticas={autosDisponibles((lista ?? []).map((e) => e.etiquetas_auto))} />
+          <RangoFechas desde={desde} hasta={hasta} alCambiar={(d, h) => ponerVarios({ desde: d, hasta: h })} />
           <Tooltip title={`Ordenar: ${ORDENES.find((o) => o.clave === orden)?.nombre}`}>
             <Button size="small" color="inherit" onClick={(ev) => setAnclaOrden(ev.currentTarget)} startIcon={<SortIcon sx={{ fontSize: '16px !important' }} />}
               sx={{ color: 'text.secondary', minWidth: 0, px: 0.75, py: 0.1, fontSize: 12, textTransform: 'none', whiteSpace: 'nowrap' }}>
@@ -603,7 +615,7 @@ function Entradas() {
         sx={{ flex: 1, display: 'flex', flexDirection: 'column', minHeight: 0, position: 'relative', ...(ancha ? { height: `calc(100dvh - ${arriba}px)`, flex: 'none', overflow: 'hidden' } : {}) }}
       >
         {filtros}
-        <FranjaCifras filtros={{ desde, estado, vencidas, demoradas, responde, propuesta }} version={version} poner={ponerVarios} alCambiar={refrescar} alAvisar={avisar} />
+        <FranjaCifras filtros={{ desde, hasta, estado, atencion, sinAgendar, vencidas, demoradas, responde, propuesta }} version={version} poner={ponerVarios} alCambiar={refrescar} alAvisar={avisar} />
         {pedido && (
           <BarraPedidos
             filtros={{ pedido, estado, vencidas, institucion }}

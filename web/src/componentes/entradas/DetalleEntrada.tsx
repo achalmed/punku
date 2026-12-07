@@ -67,6 +67,7 @@ import { GestionArchivos, VisorArchivos } from './ArchivosRecibido'
 import { BotonEtiquetas, MenuEtiquetasRecibido } from './EtiquetasRecibido'
 import { ROLES_VINCULO, datosDe, estadoDe, fechaCorta, type RolVinculo, type DatosFicha, type EventoPropuesto, type FichaCompleta, type PropuestasEntrada } from './modelo'
 import { textoLimite } from './plazo'
+import { marcasDe } from './marcas'
 import { copiarTexto } from '../mesa/modelo'
 import { Segmentado } from './estilo'
 
@@ -457,6 +458,8 @@ export default function DetalleEntrada({
   const hoy = hoyIso()
   const abierta = ficha.estado === 'nueva' || ficha.estado === 'en_atencion'
   const requiere = ficha.requiere_atencion !== false
+  // Lo que ya tiene en la Agenda, en Tareas y en el chat, en marcas cortas (`marcas.ts`, puro).
+  const marcas = marcasDe(ficha)
 
   // Los datos de identidad del recibido, UNA vez, al principio de «Recepción» o de «Mesa virtual» (2026-11-08): el
   // estado, el plazo, el registro o el expediente y el STD (se copian con un toque), la campaña; y el documento con sus
@@ -731,6 +734,20 @@ export default function DetalleEntrada({
             </Menu>
           </Box>
         )}
+        {/* Qué tiene ya este recibido (2026-12-07, Edison: «un indicativo que me haga entender que ya están en la agenda o
+            en la tarea» y «si ya está en telegram o fue removido»): una línea tenue bajo los botones, con lo pendiente
+            marcado. Lo que no se pudo saber no sale (`marcas.ts`); también se lee en solo lectura. */}
+        {marcas.length > 0 && (
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, flexWrap: 'wrap', mt: 1 }}>
+            {marcas.map((m, i) => (
+              <Tooltip key={m.clave} title={m.porque}>
+                <Typography variant="caption" sx={{ cursor: 'default', ...(m.falta ? { color: PALETA.avisoOscuro, fontWeight: 600 } : { color: 'text.secondary' }) }}>
+                  {i > 0 && <Box component="span" sx={{ color: 'text.disabled', mr: 0.75 }}>·</Box>}{m.texto}
+                </Typography>
+              </Tooltip>
+            ))}
+          </Box>
+        )}
         {/* Las versiones del PDF (Raphi R6): tocar una la descarga; el original sigue siendo el de arriba. */}
         {ficha.versiones.length > 0 && (
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, flexWrap: 'wrap', mt: 1.25 }}>
@@ -840,7 +857,10 @@ export default function DetalleEntrada({
                 )}
               </Box>
             )}
-            <FormularioFicha valor={datos} alCambiar={(c) => setDatos({ ...datos, ...c })} equipo={equipo} campanas={campanas} soloLectura={soloLectura} />
+            <FormularioFicha valor={datos} alCambiar={(c) => setDatos({ ...datos, ...c })} equipo={equipo} campanas={campanas} soloLectura={soloLectura}
+              // Elegir el tipo ES confirmarlo: la duda de la IA se va con la decisión, sin esperar a guardar.
+              remitenteDicho={{ confianza: 'remitente_tipo' in cambios ? '' : (ficha.remitente_tipo_confianza ?? ''),
+                evidencia: ficha.remitente_evidencia ?? '' }} />
             {/* 2026-11-08: quitadas las líneas «Archivo: … · pág. · registrado por» y «Los N archivos se gestionan en…»: el
                 nombre del archivo está en «Recepción», las páginas en la cabecera y quién lo registró, en «Recepción». */}
           </>

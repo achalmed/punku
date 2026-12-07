@@ -218,7 +218,12 @@ export interface Entrada extends DatosFicha {
   remitente_departamento?: string
   /** La entidad que el prompt leyó en el membrete (`ficha_extra.remitente_institucion`): la que nombra el aviso. */
   remitente_membrete?: string
+  /** Cuánta confianza tuvo quien propuso el tipo y la cita que lo prueba (2026-12-07): para «Por confirmar» en la ficha. */
+  remitente_tipo_confianza?: string
+  remitente_evidencia?: string
   recibido_impreso?: boolean
+  /** Pide fecha en la Agenda y todavía no la tiene (2026-12-07, punku/plazos.py `falta_agendar`). */
+  falta_agendar?: boolean
   parece_escaneo?: boolean
   tema_chat?: string
   tema_motivo?: string
@@ -261,6 +266,11 @@ export interface FichaCompleta extends Entrada {
   formato?: string
   tiene_original?: boolean
   ficha_extra?: Record<string, unknown>
+  /** Qué tiene ya en Tareas y Agenda, preguntado en vivo (2026-12-07, punku/plazos.py `lo_vinculado`). `null` es «no se
+   * pudo saber» —la pantalla calla—; `{}` en `agenda` es «no tiene ninguna actividad». */
+  vinculado?: { agenda: { fecha?: string; confirmado?: boolean } | null; tareas: { abiertas: number; hechas: number } | null }
+  /** Los avisos que SIGUEN en el chat, del más nuevo al más viejo; vacío si ninguno (nunca se envió o lo borraron). */
+  avisos_chat?: { id: number; tema: string; creado_en?: string | null; resumen: string }[]
 }
 
 /** Un recibido en la papelera (2026-10-31). */
@@ -533,6 +543,9 @@ export interface EstadisticasRecibidos {
   por_entidad: { nombre: string; institucion_id: number | null; total: number }[]
   por_atender: number
   atendidos: number
+  /** Lo que falta hacer con cada uno (2026-12-07): pide fecha en la Agenda y no la tiene; llegó solo para conocimiento. */
+  por_agendar?: number
+  para_conocimiento?: number
   vencidos: number
   demorados?: number
   respuestas: number

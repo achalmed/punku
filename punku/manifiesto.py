@@ -88,6 +88,8 @@ MANIFIESTO = Manifiesto(
                "normas.v1",
                # Si un recibido por agendar ya tiene su actividad: entonces no vence (2026-11-23, `entradas.avisar_vencidas`).
                "vinculos.v1",
+               # Cuántas tareas suyas siguen abiertas, para el indicativo de la ficha (2026-12-07, `plazos.lo_vinculado`).
+               "tareas.v1",
                # La norma que llega como anexo, enlazada a la de la biblioteca Calibre si ya está (2026-11-18).
                "biblioteca.v1"),
     al_arrancar=[_preparar_base],

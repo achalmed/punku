@@ -202,6 +202,8 @@ def _resumen(e: Entrada, nombres: tuple[dict, dict, dict, dict], hoy: str) -> di
         "respuesta": docs.get(e.respuesta_documento_id) if e.respuesta_documento_id else None,
         # Si venció de verdad, si solo se demoró o si está por vencer (2026-11-25, punku/plazos.py), y si el evento ya pasó.
         **plazos.de_ficha(e, hoy),
+        # Pide fecha en la Agenda y no la tiene (2026-12-07): la lista lo marca y la franja lo cuenta.
+        "falta_agendar": plazos.falta_agendar(e),
         # ¿Requiere atención? (2026-11-09, punku/atencion.py): la razón en una línea tenue y si lo fijó una persona.
         "requiere_atencion": bool(e.requiere_atencion),
         "requiere_atencion_razon": e.requiere_atencion_razon or "",
@@ -255,6 +257,8 @@ async def listar(
     responde: bool = False,
     propuesta: bool = False,
     desde: str = "",
+    hasta: str = "",
+    sin_agendar: bool = False,
     limite: int = 200,
     desde_n: int = 0,
     orden: str = "",
@@ -269,7 +273,9 @@ async def listar(
     documento principal y el usuario puede ordenar por la fecha de subido»): «documento» (la fecha del documento, la más
     reciente primero; sin ella, la de recepción), «subido» (lo subido hace poco primero), «remitente» (A a Z) o vacío (lo
     por atender con plazo más cercano primero, el de siempre). `etiqueta`: ids del catálogo separados por coma (todas). `estado`: uno de los cuatro, «abiertas» (por atender: nueva o en atención y que
-    requiere atención, punku/atencion.py) o vacío (todas menos archivadas). `limite` y `desde_n`: por partes. `responsable`: un id, «yo» o «sin».
+    requiere atención, punku/atencion.py), «atendidas» (respondida o archivada) o vacío (todas menos archivadas).
+    `desde`/`hasta`: el rango de fechas de RECEPCIÓN (2026-12-07); `sin_agendar`: los que no tienen actividad apuntada en la
+    Agenda (con `atencion=agendar`, los que falta agendar). `limite` y `desde_n`: por partes. `responsable`: un id, «yo» o «sin».
     `responde_a`: los que contestan ese oficio propio, archivados incluidos (el visor del oficio los
     muestra en su pestaña «Respuesta», 2026-10-26). `pedido`: «todos» (las respuestas a los pedidos de información
     de la entidad) o un tipo de respuesta; `institucion`: la entidad que lo envía (2026-10-27).
@@ -296,6 +302,9 @@ async def listar(
         estado = "todas"
     if estado == "abiertas":
         cond += [Entrada.estado.in_(svc.ESTADOS_ABIERTOS), Entrada.requiere_atencion.is_(True)]
+    elif estado == "atendidas":
+        # Lo ya atendido (2026-12-07): respondido o archivado, que es lo que cuenta la cifra «atendidos» de la franja.
+        cond.append(Entrada.estado.in_(("respondida", "archivada")))
     elif estado == "todas":
         pass
     elif estado:
@@ -335,6 +344,13 @@ async def listar(
         cond.append(Entrada.responde_a_propuesto.is_not(None))
     if desde:
         cond.append(Entrada.fecha_recepcion >= _fecha(desde, "Desde"))
+    # Un RANGO de recepción (2026-12-07, Edison: «aquí podemos filtrar por un rango de fecha»): `desde` ya estaba; con
+    # `hasta` la lista se acota a un tramo («del 1 al 15 de noviembre»), no solo a «de tal fecha en adelante».
+    if hasta:
+        cond.append(Entrada.fecha_recepcion <= _fecha(hasta, "Hasta"))
+    # Lo que pide agendarse y no está en la Agenda (2026-12-07): la cifra «por agendar» filtra la lista con esto.
+    if sin_agendar:
+        cond.append(~Entrada.ficha_extra.has_key("agenda_evento"))
     # Palabra por palabra, todas y en cualquier orden, sin tildes ni mayúsculas (2026-11-13): cada una en lo propio, en el
     # número de registro o de expediente y en la institución o la persona vinculadas del directorio.
     pares: list[tuple[str, object]] = []
@@ -1055,8 +1071,11 @@ async def estadisticas(
         raise HTTPException(422, "Periodo: dia, semana, mes o todo.")
     dias = PERIODOS[periodo]
     hoy = date.fromisoformat(svc.hoy_lima())
+    # Solo las columnas que se cuentan; de `ficha_extra`, la ÚNICA clave que hace falta (si la Agenda ya tiene el acto),
+    # no el objeto entero: la franja se pide con cada recarga de la lista.
     cols = (Entrada.id, Entrada.fecha_recepcion, Entrada.clase, Entrada.remitente_institucion_id, Entrada.remitente, Entrada.estado,
-            Entrada.plazo, Entrada.requiere_atencion, Entrada.responde_a_documento_id)
+            Entrada.plazo, Entrada.requiere_atencion, Entrada.responde_a_documento_id, Entrada.atencion,
+            Entrada.ficha_extra["agenda_evento"].label("agenda_evento"))
     if dias is None:
         primera = (await sesion.execute(select(func.min(Entrada.fecha_recepcion)).where(Entrada.fecha_recepcion != ""))).scalar()
         desde = primera or hoy.isoformat()
@@ -1111,6 +1130,10 @@ async def estadisticas(
         "por_entidad": entidades[:8],
         "por_atender": sum(1 for e in filas if e.estado in svc.ESTADOS_ABIERTOS and e.requiere_atencion),
         "atendidos": sum(1 for e in filas if e.estado in ("respondida", "archivada")),
+        # Lo que el despacho todavía tiene que hacer con cada uno (2026-12-07, Edison: «agregar una sección que diga por
+        # agendar, para ver las que faltan agendar; y otro también para conocimiento, otro atendidos»).
+        "por_agendar": sum(1 for e in filas if e.estado in svc.ESTADOS_ABIERTOS and e.atencion == "agendar" and not e.agenda_evento),
+        "para_conocimiento": sum(1 for e in filas if e.estado in svc.ESTADOS_ABIERTOS and e.atencion == "conocimiento"),
         "vencidos": sum(1 for e in filas if e.id in vencidos),
         "demorados": sum(1 for e in filas if e.id in demorados),
         "respuestas": sum(1 for e in filas if e.responde_a_documento_id),
@@ -2726,17 +2749,22 @@ def _parece_escaneo(e: Entrada) -> tuple[bool, str]:
 
 
 def _remitente_de(e: Entrada) -> dict:
-    """{remitente_tipo, remitente_tipo_etiqueta, remitente_departamento, remitente_membrete, recibido_impreso, tema_motivo}
-    de un recibido (pura). `remitente_membrete` (2026-11-14): la entidad que leyó el prompt en el membrete
-    (`ficha_extra.remitente_institucion`), para que el aviso diga CUÁL entidad envía cuando el recibido no está vinculado
-    al Directorio (Qillqa, `redaccion_chat.quien_envia`)."""
+    """{remitente_tipo, remitente_tipo_etiqueta, remitente_tipo_confianza, remitente_departamento, remitente_membrete,
+    recibido_impreso, tema_motivo} de un recibido (pura). `remitente_membrete` (2026-11-14): la entidad que leyó el prompt
+    en el membrete (`ficha_extra.remitente_institucion`), para que el aviso diga CUÁL entidad envía cuando el recibido no
+    está vinculado al Directorio (Qillqa, `redaccion_chat.quien_envia`). `remitente_tipo_confianza` (2026-12-07): para que
+    la ficha del detalle marque «Por confirmar» lo que la IA propuso con poca confianza, como ya lo hace la subida; lo que
+    corrigió una persona es «alta» y deja de marcarse."""
     from punku import remitente as rem
 
     extra = e.ficha_extra or {}
     tipo = rem.tipo_valido(extra.get("remitente_tipo"))
+    confianza = str(extra.get("remitente_tipo_confianza") or "")
     return {"remitente_tipo": tipo, "remitente_tipo_etiqueta": rem.ETIQUETA_TIPO.get(tipo, ""),
+            "remitente_tipo_confianza": confianza if tipo and confianza in rem.CONFIANZAS else "",
             "remitente_departamento": rem.departamento_valido(extra.get("remitente_departamento")),
             "remitente_membrete": " ".join(str(extra.get("remitente_institucion") or "").split())[:300],
+            "remitente_evidencia": " ".join(str(extra.get("remitente_evidencia") or "").split())[:400],
             "recibido_impreso": extra.get("recibido_impreso") is True, "tema_motivo": str(extra.get("tema_motivo") or "")}
 
 
@@ -2984,6 +3012,10 @@ async def ficha(
         **_resumen(e, nombres, svc.hoy_lima()),
         "mesa": (await _mesa(sesion, [e.id])).get(e.id) if e.via == "mesa_virtual" else None,
         "vinculos": await _vinculos(sesion, e),
+        # Qué tiene YA (2026-12-07, Edison: «un indicativo que me haga entender que ya están en la agenda o en la tarea» y
+        # «si ya está en telegram o fue removido»): la Agenda y las Tareas en vivo, y los avisos que siguen en el chat.
+        "vinculado": await plazos.lo_vinculado(e.id),
+        "avisos_chat": await _avisos_del_chat(e.id),
         "tiene_pdf": svc.ruta_de(e.archivo) is not None,
         "versiones": await _versiones(sesion, e.id),
         "archivos": await _archivos(sesion, e),
@@ -3982,15 +4014,27 @@ class Reenvio(BaseModel):
     programar_para: str = Field("", max_length=40)
 
 
+async def _avisos_del_chat(eid: int) -> list[dict]:
+    """Los avisos VIGENTES del chat sobre el recibido («redaccion.v1»), del más nuevo al más viejo; [] si no hay o si el
+    anfitrión no los sabe. Un aviso que alguien borró del chat ya no está aquí: por eso la ficha puede decir que no hay."""
+    redaccion = opcional("redaccion.v1")
+    if redaccion is None or "avisos_de_recibido" not in dir(redaccion):
+        return []
+    try:
+        return list(await redaccion.avisos_de_recibido(f"entrada:{eid}") or [])
+    except Exception:  # noqa: BLE001
+        log.warning("No se pudieron leer los avisos del chat del recibido %s.", eid, exc_info=True)
+        return []
+
+
 @router.get("/{eid}/aviso/mensajes")
 async def avisos_anteriores(eid: int, _: Usuario = Depends(usuario_actual), sesion: AsyncSession = Depends(obtener_sesion_punku)) -> dict:
     """Los avisos del chat sobre el recibido (para citar uno al volver a enviarlo) y lo programado, si hay."""
     e = await _entrada(sesion, eid)
     redaccion = opcional("redaccion.v1")
-    mensajes = await redaccion.avisos_de_recibido(f"entrada:{e.id}") if redaccion is not None and "avisos_de_recibido" in dir(redaccion) else []
     from punku import aviso
 
-    return {"mensajes": mensajes, "programado": (e.ficha_extra or {}).get(aviso.PROGRAMADO),
+    return {"mensajes": await _avisos_del_chat(e.id), "programado": (e.ficha_extra or {}).get(aviso.PROGRAMADO),
             "disponible": redaccion is not None and "reenviar_recibido" in dir(redaccion)}
 
 

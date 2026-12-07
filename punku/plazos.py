@@ -253,6 +253,18 @@ def de_ficha(e, hoy: str) -> dict:
             "plazo_limite": fecha, "plazo_origen": origen, "evento_pasado": cerrado}
 
 
+def falta_agendar(e) -> bool:
+    """¿Este recibido pide una fecha en la Agenda y todavía no la tiene? (2026-12-07, Edison: «agregar una sección que
+    diga por agendar, para ver las que faltan agendar»). Lo pide si su atención es «agendar» —lo que decidió la persona
+    o propuso el prompt, no una adivinanza sobre el texto—; lo tiene si `al_dia` apuntó una actividad viva de la Agenda
+    (`ficha_extra.agenda_evento`). Lo cerrado no falta: ya no se agenda (pura)."""
+    from punku import entradas as svc
+
+    if getattr(e, "estado", "") not in svc.ESTADOS_ABIERTOS:
+        return False
+    return getattr(e, "atencion", "") == "agendar" and not de_la_agenda(e)
+
+
 async def ids_en(sesion, situaciones, hoy: str) -> set[int]:
     """Los recibidos abiertos en esas situaciones (para filtrar una lista en la base)."""
     from sqlalchemy import select
@@ -273,19 +285,44 @@ _ULTIMA = [0.0]
 DIAS_ATRAS = 60
 
 
+async def _origenes(entrada_id: int) -> list[str] | None:
+    """Los nodos que apuntan al recibido en el grafo de Tareas y Agenda («vinculos.v1»): «evento:N», «tarea:N»…; None si
+    no se pudo saber (el módulo no está montado o falló)."""
+    from tiqsi.modulo import opcional
+
+    vinculos = opcional("vinculos.v1")
+    if vinculos is None:
+        return None
+    try:
+        return [str(f.get("origen") or "") for f in await vinculos.de_nodo(f"entrada:{entrada_id}") or []]
+    except Exception:  # noqa: BLE001
+        log.warning("No se pudo saber a qué está vinculado el recibido %s.", entrada_id, exc_info=True)
+        return None
+
+
+def _ids_de(origenes: list[str], clase: str) -> list[str]:
+    """Los identificadores de una clase de nodo («evento», «tarea») entre los `origenes`, sin repetir y en orden (pura)."""
+    marca = f"{clase}:"
+    return sorted({o.split(":", 1)[1] for o in origenes if o.startswith(marca)})
+
+
 async def en_la_agenda(entrada_id: int) -> dict | None:
     """{fecha (el último día), confirmado} de las actividades vivas de la Agenda vinculadas al recibido («vinculos.v1» y
     «agenda.v1»); {} si no tiene; None si no se pudo saber (no se toca lo apuntado). Lo propuesto da la fecha, no cuenta
     como atendido; una serie que se repite no da fecha."""
+    return await _agenda_de(await _origenes(entrada_id))
+
+
+async def _agenda_de(origenes: list[str] | None) -> dict | None:
+    """Lo de `en_la_agenda` con los vínculos ya leídos, para no preguntarlos dos veces."""
     from tiqsi.modulo import opcional
 
-    vinculos, agenda = opcional("vinculos.v1"), opcional("agenda.v1")
-    if vinculos is None or agenda is None:
+    agenda = opcional("agenda.v1")
+    if agenda is None or origenes is None:
         return None
     try:
-        origenes = [str(f.get("origen") or "") for f in await vinculos.de_nodo(f"entrada:{entrada_id}") or []]
         fechas, confirmado = [], False
-        for ident in sorted({o.split(":", 1)[1] for o in origenes if o.startswith("evento:")}):
+        for ident in _ids_de(origenes, "evento"):
             ev = await agenda.evento(int(ident)) if ident.isdigit() else None
             if not ev or ev.get("estado") in ("cancelado", "descartado", "suspendido"):
                 continue
@@ -294,11 +331,50 @@ async def en_la_agenda(entrada_id: int) -> dict | None:
             if fin is not None and not ev.get("recurrencia"):
                 fechas.append(_local(fin))
     except Exception:  # noqa: BLE001
-        log.warning("No se pudo saber qué dice la Agenda del recibido %s.", entrada_id, exc_info=True)
+        log.warning("No se pudo saber qué dice la Agenda de los vínculos %s.", origenes, exc_info=True)
         return None
     if not fechas and not confirmado:
         return {}
     return {"fecha": max(fechas) if fechas else "", "confirmado": confirmado}
+
+
+async def en_tareas(entrada_id: int) -> dict | None:
+    """Cuántas tareas de Tareas y Agenda cuelgan del recibido («vinculos.v1» y «tareas.v1»): {abiertas, hechas}; None si no
+    se pudo saber. Una tarea descartada no cuenta: para la pantalla es como si no existiera."""
+    return await _tareas_de(await _origenes(entrada_id))
+
+
+async def _tareas_de(origenes: list[str] | None) -> dict | None:
+    """Lo de `en_tareas` con los vínculos ya leídos, para no preguntarlos dos veces."""
+    from tiqsi.modulo import opcional
+
+    tareas = opcional("tareas.v1")
+    if tareas is None or origenes is None:
+        return None
+    abiertas = hechas = 0
+    try:
+        for ident in _ids_de(origenes, "tarea"):
+            t = await tareas.tarea(int(ident)) if ident.isdigit() else None
+            estado = str((t or {}).get("estado") or "")
+            if not t or estado in ("descartada", "cancelada", "eliminada"):
+                continue
+            if estado in ("hecha", "completada", "cerrada"):
+                hechas += 1
+            else:
+                abiertas += 1
+    except Exception:  # noqa: BLE001
+        log.warning("No se pudo saber qué dicen las Tareas de los vínculos %s.", origenes, exc_info=True)
+        return None
+    return {"abiertas": abiertas, "hechas": hechas}
+
+
+async def lo_vinculado(entrada_id: int) -> dict:
+    """Qué tiene el recibido AHORA MISMO en Tareas y Agenda, para el indicativo de la ficha (2026-12-07, Edison: «un
+    indicativo que me haga entender que ya están en la agenda o en la tarea, para saber si ya está en agenda o todavía
+    falta»): {agenda, tareas}, cada uno None cuando no se pudo saber —que la pantalla calla, en vez de decir «falta».
+    Se pregunta en vivo porque lo apuntado se refresca cada `CADA` segundos y quien acaba de agendar mira ahora."""
+    origenes = await _origenes(entrada_id)
+    return {"agenda": await _agenda_de(origenes), "tareas": await _tareas_de(origenes)}
 
 
 def _local(momento) -> str:
