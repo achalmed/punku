@@ -27,6 +27,8 @@ import Alert from '@mui/material/Alert'
 import Checkbox from '@mui/material/Checkbox'
 import Chip from '@mui/material/Chip'
 import Collapse from '@mui/material/Collapse'
+import Tabs from '@mui/material/Tabs'
+import Tab from '@mui/material/Tab'
 import LinearProgress from '@mui/material/LinearProgress'
 import TextField from '@mui/material/TextField'
 import MenuItem from '@mui/material/MenuItem'
@@ -113,7 +115,6 @@ interface Fila {
   datos: DatosFicha | null
   registrar: boolean
   abierta: boolean
-  verPdf: boolean
   /** La caja de pegado abierta de entrada (primera fila de una subida «desde el prompt»). */
   pegarAbierto?: boolean
   /** Texto del chat que se lee solo en esa caja. */
@@ -166,7 +167,6 @@ const filaDe = (a: Analizado, abierta: boolean): Fila => ({
   abierta,
   // El documento a la vista junto a la ficha (2026-11-14, Edison: «para comparar los datos que leyó el prompt con el
   // documento»); en el celular, con el interruptor «Datos · Documento».
-  verPdf: true,
   pegado: null,
   textoPegado: '',
   estadoPegado: { fase: 'vacio' },
@@ -645,63 +645,113 @@ export default function SubirEntradas({
     }
   }
 
-  /** El resultado del prompt, el evento que propone y la ficha de una fila, con el documento a la vista (2026-11-14): en
-   *  escritorio, lado a lado; en el celular, el interruptor «Datos · Documento». En un envío, el archivo elegido en la lista. */
+  /**
+   * EL DOCUMENTO Y SU FICHA, LADO A LADO (2026-12-07, Edison: «que permita revisar los datos correctos de cada PDF»):
+   * dos paneles fijos — a la izquierda el PDF, grande y quieto mientras se baja por la ficha; a la derecha la ficha,
+   * que se lee. En un envío hay una pestaña por archivo, y bajo el visor solo lo que es de ESE archivo (qué contiene,
+   * su orden, su norma en la biblioteca): antes todos los archivos pedían atención a la vez, arriba de la ficha. En el
+   * celular no caben los dos: el interruptor «Datos · Documento».
+   */
   const fichaDe = (f: Fila, i: number, n: number) => {
-    // El visor cabe en la ventana para quedarse a la vista mientras se baja por la ficha (2026-11-14).
-    const altoVisor = Math.max(420, Math.min(900, (typeof window !== 'undefined' ? window.innerHeight : 900) - 240))
-    const token = agrupar ? (visorToken && filas.some((x) => x.a.token === visorToken) ? visorToken : f.a.token) : f.a.token
-    const nombreVisor = filas.find((x) => x.a.token === token)?.a.nombre ?? f.a.nombre
     const vista = f.vista ?? 'datos'
-    const conVisor = Boolean(token) && (celular ? vista === 'documento' : f.verPdf)
+    const token = agrupar ? (visorToken && filas.some((x) => x.a.token === visorToken) ? visorToken : f.a.token) : f.a.token
+    const conVisor = Boolean(token) && (celular ? vista === 'documento' : true)
     const conDatos = !celular || vista === 'datos' || !token
+    const dos = conVisor && conDatos
     const extra = { ...(f.propuestas?.ficha_extra ?? {}), ...(f.finalidad ? { dirigido_finalidad: f.finalidad } : {}) }
     return (
-      <>
+      <Box sx={{ display: 'grid', alignItems: 'start', gap: { xs: 1.5, md: 2.5 }, pb: 2,
+        gridTemplateColumns: { xs: '1fr', md: dos ? 'minmax(0, 1.1fr) minmax(0, 1fr)' : '1fr' } }}>
         {celular && token && f.datos && (
-          <Box sx={{ px: 1.25, pb: 1 }}>
+          <Box sx={{ gridColumn: '1 / -1' }}>
             <Segmentado valor={vista} etiqueta="Qué ver" opciones={[{ v: 'datos', t: 'Datos' }, { v: 'documento', t: 'Documento' }]}
               alElegir={(v) => cambiar(i, { vista: v as 'datos' | 'documento' })} />
           </Box>
         )}
+        {conVisor && token && panelDocumento(f, token)}
         {conDatos && f.datos && (
-          <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1, px: { xs: 1.25, sm: 2 }, pb: 1.5 }}>
+          <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.25, minWidth: 0 }}>
+            {/* En un envío la cabecera no está arriba de la lista: los avisos del documento van con su ficha. */}
+            {agrupar && avisosDe(f)}
             <PegadoDirecto texto={f.textoPegado} estado={f.estadoPegado} varios={n}
               alCambiar={(t) => cambiar(i, { textoPegado: t, estadoPegado: { fase: t.trim() ? 'pendiente' : 'vacio' } })}
               alAplicar={(t) => void aplicarPegado(i, t)} />
             {f.evento && <PropuestaEvento evento={f.evento} existente={f.existente} marcado={f.crearEvento} alMarcar={(v) => cambiar(i, { crearEvento: v })}
               cambio={f.cambio} eleccion={f.eleccion} alElegir={(c) => cambiar(i, { eleccion: c })} />}
+            {motivoImpreso(f) && (
+              <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
+                <Typography variant="body2" sx={{ fontWeight: 600 }}>¿Se recibió impreso?</Typography>
+                <Segmentado valor={f.impreso ? 'si' : 'no'} etiqueta="¿Este documento se recibió impreso?"
+                  opciones={[{ v: 'si', t: 'Sí' }, { v: 'no', t: 'No' }]} alElegir={(v) => cambiar(i, { impreso: v === 'si' })} />
+                <Typography variant="caption" color="text.secondary">{motivoImpreso(f)}</Typography>
+              </Box>
+            )}
+            <IngresoRegistro datos={f.datos} finalidad={f.finalidad ?? ''} propuesto={f.propuestas?.ingreso} confirmado={Boolean(f.ingresoConfirmado)}
+              alCambiar={(c) => cambiar(i, { datos: { ...f.datos!, ...c } })} alCambiarFinalidad={(v) => cambiar(i, { finalidad: v })}
+              alConfirmar={() => cambiar(i, { ingresoConfirmado: true })} />
+            <FormularioFicha valor={f.datos} alCambiar={(c) => cambiar(i, { datos: { ...f.datos!, ...c } })} equipo={equipo} campanas={campanas} sinAsignacion conIngreso={false}
+              bajoRemitente={<RemitenteRegistro datos={f.datos} comprobado={f.propuestas?.remitente_en_documento}
+                enviadoPor={f.propuestas?.ingreso?.enviado_por} alCambiar={(c) => cambiar(i, { datos: { ...f.datos!, ...c } })} />} />
+            <AvisoPrevio datos={f.datos} extra={extra} ajuste={f.aviso ?? {}} alCambiar={(a) => cambiar(i, { aviso: a })}
+              alCambiarDatos={(c) => cambiar(i, { datos: { ...f.datos!, ...c } })} />
           </Box>
         )}
-        {conDatos && f.datos && motivoImpreso(f) && (
-          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap', px: { xs: 1.25, sm: 2 }, pb: 1 }}>
-            <Typography variant="body2" sx={{ fontWeight: 600 }}>¿Este documento se recibió impreso?</Typography>
-            <Segmentado valor={f.impreso ? 'si' : 'no'} etiqueta="¿Este documento se recibió impreso?"
-              opciones={[{ v: 'si', t: 'Sí' }, { v: 'no', t: 'No' }]} alElegir={(v) => cambiar(i, { impreso: v === 'si' })} />
-            <Typography variant="caption" color="text.secondary">{motivoImpreso(f)}</Typography>
-          </Box>
+      </Box>
+    )
+  }
+
+  /** El panel del documento: la pestaña de cada archivo del envío, el visor y lo que es del archivo que se ve. */
+  const panelDocumento = (f: Fila, token: string) => {
+    // El visor llena la ventana y se queda a la vista mientras se baja por la ficha (2026-11-14).
+    const altoVisor = Math.max(460, Math.min(1000, (typeof window !== 'undefined' ? window.innerHeight : 900) - (celular ? 320 : 196)))
+    const archivos = agrupar ? validas : [f]
+    const enVista = archivos.find((x) => x.a.token === token) ?? f
+    const k = archivos.indexOf(enVista)
+    const iEnVista = filas.indexOf(enVista)
+    const pertenece = k > 0 ? perteneceDe(enVista) : null
+    return (
+      <Box sx={{ position: { md: 'sticky' }, top: { md: 8 }, alignSelf: 'start', minWidth: 0 }}>
+        {archivos.length > 1 && (
+          <Tabs value={Math.max(0, k)} onChange={(_, v) => setVisorToken(archivos[v]?.a.token ?? null)}
+            variant="scrollable" allowScrollButtonsMobile
+            sx={{ minHeight: 38, mb: 0.75, '& .MuiTab-root': { minHeight: 38, textTransform: 'none', fontSize: 13, px: 1.5, maxWidth: 220 } }}>
+            {archivos.map((x, j) => (
+              <Tab key={x.a.token ?? x.a.nombre} label={`${j + 1}. ${x.a.nombre}`}
+                sx={{ fontWeight: j === 0 ? 600 : 400, '& .MuiTab-wrapper': { display: 'block' } }} />
+            ))}
+          </Tabs>
         )}
-        <Box sx={{ display: 'grid', gap: 2, p: { xs: 1.25, sm: 2 }, pt: 0.5, gridTemplateColumns: { xs: '1fr', md: conVisor && conDatos ? 'minmax(0, 1fr) minmax(0, 1fr)' : '1fr' } }}>
-          {conDatos && f.datos && (
-            <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.5, minWidth: 0 }}>
-              <IngresoRegistro datos={f.datos} finalidad={f.finalidad ?? ''} propuesto={f.propuestas?.ingreso} confirmado={Boolean(f.ingresoConfirmado)}
-                alCambiar={(c) => cambiar(i, { datos: { ...f.datos!, ...c } })} alCambiarFinalidad={(v) => cambiar(i, { finalidad: v })}
-                alConfirmar={() => cambiar(i, { ingresoConfirmado: true })} />
-              <FormularioFicha valor={f.datos} alCambiar={(c) => cambiar(i, { datos: { ...f.datos!, ...c } })} equipo={equipo} campanas={campanas} sinAsignacion conIngreso={false}
-                bajoRemitente={<RemitenteRegistro datos={f.datos} comprobado={f.propuestas?.remitente_en_documento}
-                  enviadoPor={f.propuestas?.ingreso?.enviado_por} alCambiar={(c) => cambiar(i, { datos: { ...f.datos!, ...c } })} />} />
-              <AvisoPrevio datos={f.datos} extra={extra} ajuste={f.aviso ?? {}} alCambiar={(a) => cambiar(i, { aviso: a })}
-                alCambiarDatos={(c) => cambiar(i, { datos: { ...f.datos!, ...c } })} />
+        <VisorPdf ruta={`/api/entradas/por-confirmar/${token}/pdf`} alto={celular ? 520 : altoVisor} nombre={enVista.a.nombre} />
+        {/* Lo que es de ESTE archivo: su papel en el envío, qué contiene, su orden y su norma en la biblioteca. */}
+        <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.75, pt: 0.75 }}>
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, flexWrap: 'wrap' }}>
+            <Typography variant="caption" color="text.secondary" sx={{ flex: '1 1 160px', minWidth: 0 }}>
+              {[archivos.length > 1 ? (k === 0 ? 'Documento principal' : `Anexo ${k}`) : enVista.a.nombre,
+                enVista.a.paginas ? `${enVista.a.paginas} pág.` : ''].filter(Boolean).join(' · ')}
+            </Typography>
+            {archivos.length > 1 && (
+              <>
+                <IconButton size="small" disabled={k <= 0} onClick={() => mover(iEnVista, -1)} aria-label="Ponerlo antes"><ArrowUpwardIcon fontSize="small" /></IconButton>
+                <IconButton size="small" disabled={k < 0 || k === archivos.length - 1} onClick={() => mover(iEnVista, 1)} aria-label="Ponerlo después"><ArrowDownwardIcon fontSize="small" /></IconButton>
+              </>
+            )}
+          </Box>
+          {k > 0 && (
+            <TextField size="small" fullWidth label="Qué contiene este anexo" value={enVista.descripcion}
+              placeholder="Lo llena el resultado del prompt" InputLabelProps={{ shrink: true }}
+              onChange={(e) => cambiar(iEnVista, { descripcion: e.target.value })} />
+          )}
+          {pertenece && (
+            <Box sx={{ display: 'flex', gap: 1, alignItems: 'center', flexWrap: 'wrap' }}>
+              <Typography variant="caption" color="text.secondary" sx={{ flex: '1 1 200px' }}>
+                {pertenece.seguro ? 'Pertenece a' : 'Parece de'} {pertenece.codigo}: {pertenece.motivo}.
+              </Typography>
+              <Button size="small" disabled={guardando} onClick={() => void sumarA(pertenece, [enVista])}>Agregar a {pertenece.codigo}</Button>
             </Box>
           )}
-          {conVisor && token && (
-            <Box sx={{ position: { md: 'sticky' }, top: { md: 0 }, alignSelf: 'start', minWidth: 0 }}>
-              {agrupar && <Typography variant="caption" color="text.secondary" noWrap sx={{ display: 'block', mb: 0.5 }}>{nombreVisor}</Typography>}
-              <VisorPdf ruta={`/api/entradas/por-confirmar/${token}/pdf`} alto={celular ? 520 : altoVisor} nombre={nombreVisor} />
-            </Box>
-          )}
+          {k > 0 && filaBiblioteca(enVista, iEnVista)}
         </Box>
-      </>
+      </Box>
     )
   }
 
@@ -765,10 +815,9 @@ export default function SubirEntradas({
     }
   }
 
-  const cabeceraDe = (f: Fila) => {
-    const fi = f.a.ficha
-    return (
-      <>
+  /** El TÍTULO de una fila: el asunto y, bajo él, los datos con que se reconoce el documento. */
+  const tituloDe = (f: Fila) => (
+    <>
         <Typography sx={{ fontWeight: 600, fontSize: 14, wordBreak: 'break-word' }}>
           {f.datos?.asunto || f.a.nombre}
         </Typography>
@@ -784,6 +833,14 @@ export default function SubirEntradas({
             formatoLegible(f.a.formato) ? `${formatoLegible(f.a.formato)}: se guarda el original` : ''].filter(Boolean).join(' · ')}
           {f.a.copia_de_descarga && <Box component="span" sx={{ color: PALETA.avisoOscuro, fontWeight: 600 }}> · descarga repetida «(1)»</Box>}
         </Typography>
+    </>
+  )
+
+  /** Los AVISOS de una fila: lo que el lector no pudo leer, los parecidos, el duplicado y el error. */
+  const avisosDe = (f: Fila) => {
+    const fi = f.a.ficha
+    return (
+      <>
         {fi?.avisos.filter((a) => !(sinResultado(f) && a.startsWith('El PDF no tiene texto'))).map((a) => (
           <Typography key={a} variant="caption" component="div" sx={{ color: PALETA.avisoOscuro }}>{a}</Typography>
         ))}
@@ -866,17 +923,16 @@ export default function SubirEntradas({
     )
   }
 
-  const enVisor = (f: Fila) => (agrupar ? (visorToken ?? filas[principal]?.a.token) === f.a.token : celular ? f.vista === 'documento' : f.verPdf)
-  const botonPdf = (f: Fila, i: number) => f.a.token && (
-    <Tooltip title={agrupar ? 'Verlo junto a la ficha' : enVisor(f) ? 'Ocultar el documento' : 'Ver el documento'}>
-      <IconButton size="small" aria-label={agrupar ? 'Verlo junto a la ficha' : 'Ver el documento'} onClick={() => {
-        if (agrupar) {
-          setVisorToken(f.a.token ?? null)
-          cambiar(principal, { vista: 'documento', verPdf: true })
-        } else if (celular) cambiar(i, { vista: f.vista === 'documento' ? 'datos' : 'documento', abierta: true })
-        else cambiar(i, { verPdf: !f.verPdf, abierta: true })
-      }}>
-        <PictureAsPdfOutlinedIcon fontSize="small" color={enVisor(f) ? 'primary' : undefined} />
+  /** La cabecera de una fila (la lista de documentos distintos): su título y sus avisos. */
+  const cabeceraDe = (f: Fila) => <>{tituloDe(f)}{avisosDe(f)}</>
+
+  /** En el escritorio el documento se ve siempre, junto a su ficha (2026-12-07): el botón es del celular, donde no
+   *  caben los dos, y abre la ficha mostrando el PDF. */
+  const botonPdf = (f: Fila, i: number) => celular && f.a.token && (
+    <Tooltip title={f.vista === 'documento' ? 'Ver los datos' : 'Ver el documento'}>
+      <IconButton size="small" aria-label={f.vista === 'documento' ? 'Ver los datos' : 'Ver el documento'}
+        onClick={() => cambiar(i, { vista: f.vista === 'documento' ? 'datos' : 'documento', abierta: true })}>
+        <PictureAsPdfOutlinedIcon fontSize="small" color={f.vista === 'documento' ? 'primary' : undefined} />
       </IconButton>
     </Tooltip>
   )
@@ -956,50 +1012,14 @@ export default function SubirEntradas({
 
         {agrupar ? (
           <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1, mt: 1.5 }}>
-            {/* Los archivos del envío, en orden: el primero es el principal. */}
-            <Box sx={{ border: '1px solid', borderColor: 'divider', borderRadius: 2, overflow: 'hidden' }}>
-              <Typography variant="overline" sx={{ display: 'block', px: 1.5, pt: 0.75, color: 'text.secondary', lineHeight: 1.6 }}>Archivos del documento</Typography>
-              {filas.map((f, i) => {
-                const k = validas.indexOf(f)
-                if (k < 0) return (
-                  <Box key={`${f.a.token ?? f.a.nombre}-${i}`} sx={{ px: 1.5, py: 1, borderTop: '1px solid', borderColor: 'divider' }}>{cabeceraDe(f)}</Box>
-                )
-                return (
-                  <Box key={`${f.a.token}-${i}`} sx={{ borderTop: '1px solid', borderColor: 'divider' }}>
-                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, px: 1.5, py: 0.75 }}>
-                      <Typography variant="body2" sx={{ width: 22, color: 'text.secondary', fontVariantNumeric: 'tabular-nums' }}>{k + 1}</Typography>
-                      <Box sx={{ minWidth: 0, flex: 1 }}>
-                        <Typography variant="body2" noWrap sx={{ fontWeight: k === 0 ? 600 : 400 }}>{f.a.nombre}</Typography>
-                        <Typography variant="caption" color="text.secondary">
-                          {k === 0 ? 'Documento principal' : 'Anexo'}{f.a.paginas ? ` · ${f.a.paginas} pág.` : ''}
-                        </Typography>
-                      </Box>
-                      <IconButton size="small" disabled={k === 0} onClick={() => mover(i, -1)} aria-label="Subir"><ArrowUpwardIcon fontSize="small" /></IconButton>
-                      <IconButton size="small" disabled={k === validas.length - 1} onClick={() => mover(i, 1)} aria-label="Bajar"><ArrowDownwardIcon fontSize="small" /></IconButton>
-                      {botonPdf(f, i)}
-                    </Box>
-                    {k > 0 && (
-                      <Box sx={{ px: 1.5, pb: 1, pl: { xs: 1.5, sm: 5 } }}>
-                        <TextField size="small" fullWidth placeholder="Qué contiene (lo llena el resultado del prompt)" value={f.descripcion}
-                          onChange={(e) => cambiar(i, { descripcion: e.target.value })} />
-                      </Box>
-                    )}
-                    {(() => { const p = k > 0 ? perteneceDe(f) : null; return p ? (
-                      <Box sx={{ px: 1.5, pb: 1, pl: { xs: 1.5, sm: 5 }, display: 'flex', gap: 1, alignItems: 'center', flexWrap: 'wrap' }}>
-                        <Typography variant="caption" color="text.secondary" sx={{ flex: '1 1 200px' }}>{p.seguro ? 'Pertenece a' : 'Parece de'} {p.codigo}: {p.motivo}.</Typography>
-                        <Button size="small" disabled={guardando} onClick={() => void sumarA(p, [f])}>Agregar a {p.codigo}</Button>
-                      </Box>
-                    ) : null })()}
-                    {k > 0 && filaBiblioteca(f, i)}
-                  </Box>
-                )
-              })}
-            </Box>
-            {/* La ficha: la del principal, para todo el documento. */}
-            <Box sx={{ border: '1px solid', borderColor: 'divider', borderRadius: 2, bgcolor: 'background.paper', overflow: 'hidden' }}>
-              <Box sx={{ p: 1.25, px: { xs: 1.25, sm: 2 } }}>{cabeceraDe(filas[principal])}</Box>
-              {fichaDe(filas[principal], principal, validas.length)}
-            </Box>
+            {/* Los archivos que no se registran (repetidos, ilegibles) no tienen pestaña en el visor: se dicen aquí. */}
+            {filas.filter((x) => !validas.includes(x)).map((x, j) => (
+              <Box key={`${x.a.token ?? x.a.nombre}-${j}`} sx={{ border: '1px solid', borderColor: PALETA.avisoBorde, borderRadius: 2, px: 1.5, py: 1 }}>
+                {cabeceraDe(x)}
+              </Box>
+            ))}
+            {/* UN documento: el PDF y su ficha, sin una caja que repita arriba lo que la ficha ya dice. */}
+            {fichaDe(filas[principal], principal, validas.length)}
           </Box>
         ) : (
           <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1, mt: 1.5 }}>
@@ -1033,7 +1053,9 @@ export default function SubirEntradas({
                   )}
                 </Box>
                 {f.anexoDe && filaBiblioteca(f, i)}
-                <Collapse in={f.abierta && Boolean(f.datos)} unmountOnExit>{fichaDe(f, i, 1)}</Collapse>
+                <Collapse in={f.abierta && Boolean(f.datos)} unmountOnExit>
+                  <Box sx={{ px: { xs: 1.25, sm: 2 } }}>{fichaDe(f, i, 1)}</Box>
+                </Collapse>
               </Box>
             ))}
           </Box>
