@@ -45,9 +45,25 @@ test('las tareas dicen cuántas quedan, si están hechas y a cuál llevan', () =
 })
 
 // El aviso del chat NO se marca aquí desde el 2026-12-07: lo dice `EstadoTelegram` en la ficha, que distingue «sigue
-// en el grupo» de «se quitó el <fecha>» y de «nunca salió». Este módulo solo habla de la agenda y las tareas.
-test('lo que no sabe no lo inventa: ni rastro del aviso del chat', () => {
-  const f: ParaMarcas = { estado: 'nueva', vinculado: { agenda: null, tareas: { abiertas: 0, hechas: 0 } } }
-  assert.equal(deLasTareas(f).senal, 'calla')
-  assert.equal(deLaAgenda(f).senal, 'calla')
+// en el grupo» de «se quitó el <fecha>» y de «nunca salió». Este módulo solo habla de la agenda y las tareas, y una
+// marca suya que dijera «no se envió, o lo borraron» contradiría a la de al lado, que sí lo sabe.
+//
+// Las dos afirmaciones que tienen que seguir mordiendo (2026-12-07, al pasar de marcas de texto a indicativos de
+// icono): que lo del chat en la entrada NO sale por la boca de este módulo, y que no hay una tercera puerta por donde
+// pudiera salir. Comprobar solo que «calla» con los datos de siempre no protege de nada: también callaría un módulo
+// que hubiera ganado un `delChat`.
+test('lo del chat no sale por este módulo, con chat o sin él', async () => {
+  // Una ficha que SÍ trae lo del chat (como la traía antes de quitarlo de `FichaCompleta`), por si alguien lo devuelve.
+  const conChat = {
+    estado: 'nueva', atencion: 'agendar',
+    avisos_chat: [{ tema: 'Recibidos · Nacional', creado_en: '2026-12-07T12:17:00Z' }],
+    vinculado: { agenda: { fecha: '2026-12-11', id: 9 }, tareas: { abiertas: 1, hechas: 0, id: 4 } },
+  } as unknown as ParaMarcas
+  const DEL_CHAT = /avis|telegram|chat|grupo|mensaje/i
+  for (const i of [deLaAgenda(conChat), deLasTareas(conChat)]) {
+    assert.equal(DEL_CHAT.test(i.texto), false, `el indicativo habla del chat: «${i.texto}»`)
+  }
+  // Y no hay por dónde más: las únicas puertas del módulo son las dos de la agenda y las tareas.
+  const modulo = await import('../src/componentes/entradas/marcas.ts')
+  assert.deepEqual(Object.keys(modulo).sort(), ['deLaAgenda', 'deLasTareas'])
 })
