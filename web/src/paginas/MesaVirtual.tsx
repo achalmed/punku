@@ -7,8 +7,8 @@
  *   /mesa-de-partes/seguimiento  código + documento → estado, observación, subsanación y respuesta
  *
  * No lleva `Marco` (no hay sesión ni menú del sistema), pero sí el mismo tema y la misma paleta. El
- * nombre del despacho sale del entorno (VITE_NOMBRE_DESPACHO, el mismo del login) o del que fijó
- * Administración; nada del despacho en el código. Primero el celular: una columna de 640 px como
+ * nombre de la entidad sale del entorno (VITE_NOMBRE_DESPACHO, el mismo del login) o del que fijó
+ * Administración; nada de la entidad en el código. Primero el celular: una columna de 640 px como
  * mucho, campos de 16 px, botones al ancho.
  */
 import { useEffect, useState } from 'react'
@@ -46,7 +46,7 @@ function Opcion({ icono, titulo, texto, alElegir }: { icono: React.ReactNode; ti
         {icono}
       </Box>
       <Box sx={{ minWidth: 0, flex: 1 }}>
-        <Typography sx={{ fontWeight: 700, fontSize: { xs: 17, sm: 18 } }}>{titulo}</Typography>
+        <Typography sx={{ fontWeight: 700, fontSize: { xs: 16, sm: 20 } }}>{titulo}</Typography>
         <Typography variant="body2" color="text.secondary">{texto}</Typography>
       </Box>
       <ChevronRightIcon sx={{ color: PALETA.textoTenue }} />
@@ -89,8 +89,8 @@ export default function MesaVirtual() {
             </ButtonBase>
           )}
           <Box sx={{ minWidth: 0 }}>
-            <Typography sx={{ fontSize: 12.5, color: 'text.secondary', lineHeight: 1.2 }} noWrap>{nombre}</Typography>
-            <Typography component="h1" sx={{ fontWeight: 700, fontSize: { xs: 18, sm: 20 }, lineHeight: 1.25 }}>Mesa de partes virtual</Typography>
+            <Typography sx={{ fontSize: 13, color: 'text.secondary', lineHeight: 1.2 }} noWrap>{nombre}</Typography>
+            <Typography component="h1" sx={{ fontWeight: 700, fontSize: { xs: 20, sm: 20 }, lineHeight: 1.25 }}>Mesa de partes virtual</Typography>
           </Box>
         </Box>
       </Box>

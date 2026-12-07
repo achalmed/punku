@@ -20,9 +20,10 @@ import { PALETA } from '@qillqa/tiqsi'
 import ElegirArchivos, { PDF_O_IMAGEN, motivoArchivo } from './ElegirArchivos'
 import { Fila } from './Cargo'
 import {
-  CAMINO, CLASE_ARCHIVO, ETIQUETA, descargar, enviarConAvance, fechaHora, peso, presentadoOtroDia, seguir,
+  CAMINO, CLASE_ARCHIVO, ETIQUETA, descargar, enviarConAvance, fechaHora, presentadoOtroDia, seguir,
   type EstadoPublico, type RespuestaTramite, type Tramite,
 } from './modelo'
+import { peso } from '../peso'
 
 const COLOR: Record<EstadoPublico, string> = {
   recibido: PALETA.guinda,
@@ -124,7 +125,7 @@ export function VistaTramite({ r, alCambiar }: { r: RespuestaTramite; alCambiar:
       <Box>
         <Typography variant="caption" color="text.secondary">Expediente {t.expediente} · código {t.codigo}</Typography>
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
-          <Typography component="h2" sx={{ fontWeight: 700, fontSize: 18 }}>{t.documento.asunto}</Typography>
+          <Typography component="h2" sx={{ fontWeight: 700, fontSize: 20 }}>{t.documento.asunto}</Typography>
         </Box>
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mt: 0.5, flexWrap: 'wrap' }}>
           <Chip label={t.estado_texto} sx={{ bgcolor: `${COLOR[t.estado]}1A`, color: COLOR[t.estado], fontWeight: 600 }} />
@@ -156,7 +157,7 @@ export function VistaTramite({ r, alCambiar }: { r: RespuestaTramite; alCambiar:
         <Box sx={{ border: '1px solid', borderColor: 'divider', bgcolor: 'background.paper', borderRadius: 1.5, p: 1.75 }}>
           <Typography sx={{ fontWeight: 700, mb: 0.75, display: 'flex', alignItems: 'center', gap: 1 }}>
             <Box component="span" sx={{ width: 7, height: 7, borderRadius: '50%', bgcolor: PALETA.exito, flexShrink: 0 }} />
-            Respuesta del despacho
+            Respuesta de la entidad
           </Typography>
           {t.historia.filter((h) => h.accion === 'atendido' && h.nota).slice(-1).map((h) => (
             <Typography key={h.fecha} variant="body2" sx={{ mb: 1, whiteSpace: 'pre-wrap' }}>{h.nota}</Typography>
@@ -234,7 +235,7 @@ export default function Seguimiento({ inicial, codigoInicial = '' }: { inicial: 
   }
   return (
     <Box component="form" onSubmit={buscar} noValidate sx={{ display: 'flex', flexDirection: 'column', gap: 1.75 }}>
-      <Typography component="h2" sx={{ fontWeight: 700, fontSize: 18 }}>Seguir mi trámite</Typography>
+      <Typography component="h2" sx={{ fontWeight: 700, fontSize: 20 }}>Seguir mi trámite</Typography>
       <Typography variant="body2" color="text.secondary">El código está en su cargo (por ejemplo, K7QF-9M2X-HT4P).</Typography>
       <TextField label="Código de seguimiento" value={codigo} onChange={(e) => setCodigo(e.target.value.toUpperCase())} required fullWidth
         inputProps={{ autoCapitalize: 'characters', autoComplete: 'off', spellCheck: false, maxLength: 20, style: { fontFamily: 'ui-monospace, Consolas, monospace', letterSpacing: '0.06em' } }} />

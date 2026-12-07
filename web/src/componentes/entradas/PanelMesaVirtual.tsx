@@ -6,7 +6,9 @@
  * Atender (con la respuesta: un documento propio de Qillqa o un PDF) y Archivar.
  *
  * Todo lo demás del recibido (responder, agendar, crear tarea, pegar el resultado del prompt,
- * vincular) sigue en sus pestañas de siempre: aquí solo lo que la mesa añade.
+ * vincular) sigue en sus pestañas de siempre: aquí solo lo que la mesa añade. Lo que ya dice la cabecera (el expediente,
+ * el remitente, el documento, la fecha de recepción) y la lista de archivos que pinta «GestionArchivos» debajo no se
+ * repiten (2026-11-08).
  */
 import { useCallback, useEffect, useState } from 'react'
 import Box from '@mui/material/Box'
@@ -24,9 +26,8 @@ import Tooltip from '@mui/material/Tooltip'
 import Typography from '@mui/material/Typography'
 import Alert from '@mui/material/Alert'
 import ContentCopyIcon from '@mui/icons-material/ContentCopy'
-import DownloadIcon from '@mui/icons-material/Download'
-import { PALETA, api, descargarArchivo, subirArchivo } from '@qillqa/tiqsi'
-import { CLASE_ARCHIVO, copiarTexto, fechaHora, peso, presentadoOtroDia, type EstadoPublico, type TramiteInterno } from '../mesa/modelo'
+import { PALETA, api, subirArchivo } from '@qillqa/tiqsi'
+import { copiarTexto, fechaHora, presentadoOtroDia, type EstadoPublico, type TramiteInterno } from '../mesa/modelo'
 import type { DocBreve } from './modelo'
 import RemitenteAlDirectorio from './RemitenteAlDirectorio'
 
@@ -50,7 +51,8 @@ const TITULO: Record<Accion, string> = {
   atender: 'Atender con la respuesta',
 }
 
-function FilaCopiar({ rotulo, valor, alAvisar }: { rotulo: string; valor: string; alAvisar: (t: 'success' | 'error' | 'info', x: string) => void }) {
+/** Una fila «rótulo · valor · copiar» (también la usa la sección «Recepción»). */
+export function FilaCopiar({ rotulo, valor, alAvisar }: { rotulo: string; valor: string; alAvisar: (t: 'success' | 'error' | 'info', x: string) => void }) {
   if (!valor) return null
   return (
     <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, py: 0.25 }}>
@@ -97,9 +99,10 @@ export default function PanelMesaVirtual({
       setT(v)
       setDias(v.dias_subsanacion)
     } catch (e) {
-      alAvisar('error', e instanceof Error ? e.message : 'No se pudo abrir el trámite de la mesa virtual.')
+      // Un recibido marcado «mesa virtual» sin su trámite (un registro de prueba) no es un error para quien lo mira: el
+      // panel lo dice en su lugar, sin un aviso rojo encima de la ficha (2026-11-08).
+      setError(e instanceof Error ? e.message : 'No se pudo abrir el trámite de la mesa virtual.')
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [entradaId])
   useEffect(() => {
     void cargar()
@@ -149,7 +152,7 @@ export default function PanelMesaVirtual({
     }
   }
 
-  if (!t) return <LinearProgress />
+  if (!t) return error ? <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>Sin trámite de la mesa virtual: {error.replace(/\.$/, '')}.</Typography> : <LinearProgress />
   const cerrado = t.estado === 'atendido' || t.estado === 'archivado'
   const r = t.remitente
   const candidatos = [respuesta, ...vinculos.filter((x) => x.id !== respuesta?.id)].filter(Boolean) as DocBreve[]
@@ -162,11 +165,13 @@ export default function PanelMesaVirtual({
           {t.fuera_de_horario && <Chip size="small" variant="outlined" label="Llegó fuera de horario" />}
         </Box>
         <Box sx={{ mt: 1 }}>
-          <FilaCopiar rotulo="Expediente" valor={t.expediente} alAvisar={alAvisar} />
+          {/* El expediente se copia desde su pastilla de la cabecera; aquí, el código de seguimiento (para dictarlo). */}
           <FilaCopiar rotulo="Código" valor={t.codigo} alAvisar={alAvisar} />
-          <Typography variant="caption" color="text.secondary">
-            Recibido el {fechaHora(t.recibido_en)}{presentadoOtroDia(t) ? ` · se tiene por presentado el ${fechaHora(t.presentado_el)}` : ''}
-          </Typography>
+          {presentadoOtroDia(t) && (
+            <Typography variant="caption" color="text.secondary">
+              Llegó el {fechaHora(t.recibido_en)}: se tiene por presentado el {fechaHora(t.presentado_el)}.
+            </Typography>
+          )}
         </Box>
       </Box>
 
@@ -196,8 +201,8 @@ export default function PanelMesaVirtual({
       )}
 
       <Box>
-        <Typography variant="subtitle2" sx={{ mb: 0.5 }}>Remitente</Typography>
-        <FilaCopiar rotulo={r.tipo_persona === 'juridica' ? 'Entidad' : 'Nombre'} valor={r.nombre} alAvisar={alAvisar} />
+        {/* El nombre (o la entidad) está en la cabecera: aquí, sus datos de contacto e identidad. */}
+        <Typography variant="subtitle2" sx={{ mb: 0.5 }}>Contacto del remitente</Typography>
         <FilaCopiar rotulo={r.doc_tipo} valor={r.doc} alAvisar={alAvisar} />
         {r.representante && <FilaCopiar rotulo="Representante" valor={`${r.representante}${r.cargo ? ` (${r.cargo})` : ''}`} alAvisar={alAvisar} />}
         {r.representante_doc && <FilaCopiar rotulo={r.representante_doc_tipo || 'DNI'} valor={r.representante_doc} alAvisar={alAvisar} />}
@@ -209,32 +214,13 @@ export default function PanelMesaVirtual({
       {/* El remitente al directorio (2026-10-13): se propone; se confirma con un toque. */}
       <RemitenteAlDirectorio entradaId={entradaId} soloLectura={soloLectura} alCambiar={() => { void cargar(); alCambiar() }} alAvisar={alAvisar} />
 
+      {/* Del documento, lo que la cabecera no dice: los folios declarados, la referencia y el comentario del remitente. Los
+          archivos (con su descarga) los pinta debajo «GestionArchivos», una sola vez. */}
       <Box>
-        <Typography variant="subtitle2" sx={{ mb: 0.5 }}>Documento</Typography>
-        <Typography variant="body2">{[t.documento.tipo, t.documento.numero].filter(Boolean).join(' ')} · {t.documento.folios} folio(s)</Typography>
+        <Typography variant="subtitle2" sx={{ mb: 0.5 }}>Lo que declaró</Typography>
+        <Typography variant="body2">{t.documento.folios} folio(s){t.archivos.some((a) => a.fuera_de_plazo) ? ' · hay archivos fuera de plazo' : ''}</Typography>
         {t.documento.referencia && <Typography variant="body2" color="text.secondary">Referencia: {t.documento.referencia}</Typography>}
         {t.documento.comentario && <Typography variant="body2" color="text.secondary" sx={{ whiteSpace: 'pre-wrap' }}>{t.documento.comentario}</Typography>}
-      </Box>
-
-      <Box>
-        <Typography variant="subtitle2" sx={{ mb: 0.5 }}>Archivos</Typography>
-        {t.archivos.map((a) => (
-          <Box key={a.id} sx={{ display: 'flex', alignItems: 'center', gap: 1, py: 0.5, borderBottom: '1px solid', borderColor: 'divider' }}>
-            <Box sx={{ minWidth: 0, flex: 1 }}>
-              <Typography variant="body2" noWrap title={a.nombre}>
-                {CLASE_ARCHIVO[a.clase]}: {a.nombre}
-              </Typography>
-              <Typography variant="caption" color={a.fuera_de_plazo ? 'error' : 'text.secondary'}>
-                {peso(a.bytes)}{a.tipo === 'pdf' && a.paginas ? ` · ${a.paginas} pág.` : ''} · {fechaHora(a.fecha)}{a.fuera_de_plazo ? ' · fuera de plazo' : ''}
-              </Typography>
-            </Box>
-            <Tooltip title="Descargar">
-              <IconButton size="small" aria-label={`Descargar ${a.nombre}`} onClick={() => void descargarArchivo(`/api/mesa-virtual/archivos/${a.id}`).catch((e) => alAvisar('error', e instanceof Error ? e.message : 'No se pudo descargar.'))}>
-                <DownloadIcon fontSize="small" />
-              </IconButton>
-            </Tooltip>
-          </Box>
-        ))}
       </Box>
 
       <Box>

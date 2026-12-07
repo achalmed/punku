@@ -16,13 +16,14 @@ import PrintOutlinedIcon from '@mui/icons-material/PrintOutlined'
 import ContentCopyIcon from '@mui/icons-material/ContentCopy'
 import SearchIcon from '@mui/icons-material/Search'
 import { PALETA } from '@qillqa/tiqsi'
-import { CLASE_ARCHIVO, copiarTexto, descargar, fechaHora, peso, presentadoOtroDia, type Tramite } from './modelo'
+import { CLASE_ARCHIVO, copiarTexto, descargar, fechaHora, presentadoOtroDia, type Tramite } from './modelo'
+import { peso } from '../peso'
 
 export function Fila({ rotulo, children, mono = false }: { rotulo: string; children: React.ReactNode; mono?: boolean }) {
   return (
     <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '170px 1fr' }, gap: { xs: 0, sm: 1.5 }, py: 0.6 }}>
       <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 600, pt: { sm: 0.25 } }}>{rotulo}</Typography>
-      <Typography variant="body2" component="div" sx={{ wordBreak: 'break-word', ...(mono ? { fontFamily: 'ui-monospace, Consolas, monospace', fontSize: 12.5 } : {}) }}>
+      <Typography variant="body2" component="div" sx={{ wordBreak: 'break-word', ...(mono ? { fontFamily: 'ui-monospace, Consolas, monospace', fontSize: 13 } : {}) }}>
         {children}
       </Typography>
     </Box>
@@ -47,11 +48,11 @@ export default function Cargo({ tramite, acceso, alSeguir }: { tramite: Tramite;
     <Box>
       <Box className="no-imprimir" sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1.5, color: PALETA.exito }}>
         <CheckCircleOutlineIcon />
-        <Typography component="h2" sx={{ fontWeight: 700, fontSize: 18 }}>Documento recibido</Typography>
+        <Typography component="h2" sx={{ fontWeight: 700, fontSize: 20 }}>Documento recibido</Typography>
       </Box>
       <Box id="cargo" sx={{ border: '1px solid', borderColor: 'divider', borderRadius: 1.5, bgcolor: 'background.paper', p: { xs: 1.75, sm: 2.5 } }}>
         <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 600 }}>{t.receptor}</Typography>
-        <Typography sx={{ fontWeight: 700, fontSize: 16, mb: 1 }}>Cargo de recepción — Mesa de partes virtual</Typography>
+        <Typography sx={{ fontWeight: 700, fontSize: 16, mb: 1 }}>Cargo de recepción de la mesa de partes virtual</Typography>
         <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 2, mb: 1 }}>
           <Box>
             <Typography variant="caption" color="text.secondary">Expediente</Typography>

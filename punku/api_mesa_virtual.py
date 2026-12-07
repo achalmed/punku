@@ -25,6 +25,7 @@ from pathlib import Path
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import Response
 from pydantic import BaseModel, Field
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from tiqsi.puertos import Usuario, solo_administrador, usuario_actual
@@ -33,6 +34,7 @@ from tiqsi.web import enviar_archivo
 
 from punku.modelos import Entrada
 from punku.modelos import MesaArchivo, MesaTramite
+from punku import archivo as arch
 from punku import puertos
 from punku.db import obtener_sesion_punku
 from punku import entradas as svc_entradas
@@ -129,8 +131,10 @@ async def accion(eid: int, datos: Accion, usuario: Usuario = Depends(usuario_act
             raise HTTPException(409, "El trámite no está cerrado.")
     elif t.estado == mv.ACCIONES[datos.accion] and not nota:
         return await _vista(sesion, t)
+    estado_antes = e.estado
     mv.poner_estado(t, e, mv.ACCIONES[datos.accion])
-    accion_mov = {"revision": "revision", "observar": "observado", "derivar": "derivado", "archivar": "archivado", "reabrir": "reabierto"}[datos.accion]
+    svc_entradas.anunciar_archivada(sesion, e, estado_antes, usuario.id)   # «Atendidos · Para conocimiento» (2026-11-09)
+    accion_mov ={"revision": "revision", "observar": "observado", "derivar": "derivado", "archivar": "archivado", "reabrir": "reabierto"}[datos.accion]
     texto = nota
     if datos.accion == "observar":
         texto = f"{nota}\nPlazo para subsanar: hasta el {t.plazo_subsanacion.strftime('%d/%m/%Y')} ({mv.hora_cierre(cfg)})."
@@ -197,6 +201,8 @@ async def atender(eid: int, peticion: Request, usuario: Usuario = Depends(usuari
                          {"asunto": e.asunto or e.documento or "", "responsable_id": e.responsable_id,
                           "documento": f"doc:{doc['id']}" if doc else ""}, usuario_id=usuario.id)
     await sesion.commit()
+    # La respuesta con su nombre de la convención («RESP-MPV-…», punku/archivo.py).
+    await arch.ordenar_y_guardar(sesion, e)
     if doc is not None:   # el grafo es de Qillqa: «relaciones.v1», después del commit
         await puertos.registrar_relaciones([svc_entradas.relacion_respuesta(e, doc["id"], "manual", usuario.id)])
     return await _vista(sesion, t)
@@ -224,21 +230,34 @@ async def archivo(aid: int, peticion: Request, _: Usuario = Depends(usuario_actu
 # misma de la importación de contactos (servicios/contactos.py).
 
 
-def _remitente(t: MesaTramite) -> dict:
+def _remitente(t: MesaTramite | None, e: Entrada) -> dict:
+    """El remitente que se propone llevar al directorio: el que se identificó en la mesa virtual o, en lo registrado a mano
+    (2026-10-31), el de la ficha (nombre y cargo; sin documento de identidad ni contacto)."""
+    if t is None:
+        return {"tipo_persona": "natural", "nombre": e.remitente or "", "representante": "", "cargo": e.remitente_cargo or "",
+                "correo": "", "telefono": "", "direccion": "", "doc_numero": ""}
     return {"tipo_persona": t.tipo_persona, "nombre": t.nombre, "representante": t.representante, "cargo": t.cargo,
             "correo": t.correo, "telefono": t.telefono, "direccion": t.direccion, "doc_numero": t.doc_numero}
 
 
-async def _remitente_y_coincidencias(t: MesaTramite, e: Entrada) -> dict:
+async def _con_o_sin_tramite(sesion: AsyncSession, eid: int) -> tuple[MesaTramite | None, Entrada]:
+    e = await sesion.get(Entrada, eid)
+    if e is None:
+        raise HTTPException(404, "El documento recibido no existe.")
+    return await mv.tramite_de_entrada(sesion, eid), e
+
+
+async def _remitente_y_coincidencias(t: MesaTramite | None, e: Entrada) -> dict:
     """La propuesta, lo que coincide y lo vinculado: lo decide el directorio («directorio.v1», Punku P1a)."""
-    return await puertos.directorio().coincidencias(_remitente(t), e.remitente_persona_id, e.remitente_institucion_id)
+    return await puertos.directorio().coincidencias(_remitente(t, e), e.remitente_persona_id, e.remitente_institucion_id)
 
 
 @router.get("/entradas/{eid}/contacto")
 async def contacto_del_remitente(eid: int, _: Usuario = Depends(usuario_actual), sesion: AsyncSession = Depends(obtener_sesion_punku)) -> dict:
     """Lo que se propone llevar al directorio y lo que ya hay: la persona o institución que coincide
-    (mismo celular, correo o nombre; la entidad por RUC o nombre) y lo ya vinculado al recibido."""
-    t, e = await _tramite(sesion, eid)
+    (mismo celular, correo o nombre; la entidad por RUC o nombre) y lo ya vinculado al recibido. Vale para todo lo
+    recibido (2026-10-31): sin trámite de la mesa virtual, el remitente de la ficha."""
+    t, e = await _con_o_sin_tramite(sesion, eid)
     return await _remitente_y_coincidencias(t, e)
 
 
@@ -257,10 +276,11 @@ async def llevar_al_directorio(eid: int, datos: AlDirectorio, usuario: Usuario =
     que dicta una cuenta de Qillqa no se toca) o crea la ficha con los datos del remitente. Lo hace el directorio
     («directorio.v1».llevar, con su bitácora); aquí queda el vínculo del recibido y el movimiento del trámite."""
     _puede_escribir(usuario)
-    t, e = await _tramite(sesion, eid)
+    t, e = await _con_o_sin_tramite(sesion, eid)
     vinc_p, vinc_i = e.remitente_persona_id, e.remitente_institucion_id
+    origen = t.expediente if t is not None else (await arch.expediente_de(sesion, e)) or f"recibido n.º {e.id}"
     try:
-        r = await puertos.directorio().llevar(_remitente(t), t.expediente, datos.persona, datos.persona_id, datos.institucion,
+        r = await puertos.directorio().llevar(_remitente(t, e), origen, datos.persona, datos.persona_id, datos.institucion,
                                               datos.institucion_id, usuario.id, vinc_p, vinc_i)
     except LookupError as error:
         raise HTTPException(404, str(error)) from error
@@ -270,6 +290,73 @@ async def llevar_al_directorio(eid: int, datos: AlDirectorio, usuario: Usuario =
         e.remitente_institucion_id = r["institucion_id"]
     if r["persona_id"]:
         e.remitente_persona_id = r["persona_id"]
-    mv.movimiento(sesion, t, "directorio", "Remitente en el directorio: " + "; ".join(r["hecho"]) + ".", publico=False, usuario_id=usuario.id)
+    if t is not None:
+        mv.movimiento(sesion, t, "directorio", "Remitente en el directorio: " + "; ".join(r["hecho"]) + ".", publico=False, usuario_id=usuario.id)
     await sesion.commit()
     return await _remitente_y_coincidencias(t, e)
+
+
+class Sincronia(BaseModel):
+    """`al_directorio`: lo que dice el documento pasa a la ficha de la persona; `del_directorio`: lo del Directorio pasa al
+    recibido; `mantener`: los dos se quedan como están y el aviso no vuelve (2026-11-08, Edison: «lo registré solo como
+    presidente y tenía mi razón… el sistema me debe permitir comparar y elegir»). `campo`: el cargo en la institución
+    (`cargo`) o en la organización (`organizacion_cargo`: junta, sindicato, frente)."""
+    sentido: str = "al_directorio"
+    campo: str = "cargo"
+    campos: list[str] = []
+
+
+@router.put("/entradas/{eid}/contacto")
+async def sincronizar_remitente(eid: int, datos: Sincronia, usuario: Usuario = Depends(usuario_actual),
+                                sesion: AsyncSession = Depends(obtener_sesion_punku)) -> dict:
+    """Pone de acuerdo el cargo del remitente del recibido y el de su ficha del Directorio, en el sentido que se pida, o los
+    deja como están. Solo con una persona vinculada; el nombre no se toca (el del Directorio manda, `remitente_vigente`). Es
+    la MISMA persona en todos sus recibidos: lo acordado pasa a los demás que dicen el mismo cargo."""
+    _puede_escribir(usuario)
+    t, e = await _con_o_sin_tramite(sesion, eid)
+    if not e.remitente_persona_id:
+        raise HTTPException(422, "El remitente no está vinculado a una persona del directorio.")
+    campo = (datos.campos[0] if datos.campos else datos.campo) or "cargo"
+    if datos.sentido not in ("al_directorio", "del_directorio", "mantener") or campo not in ("cargo", "organizacion_cargo"):
+        raise HTTPException(422, "Sentido: al_directorio, del_directorio o mantener; campo: cargo u organizacion_cargo.")
+    donde = "en la organización" if campo == "organizacion_cargo" else "en la institución"
+    origen = t.expediente if t is not None else (await arch.expediente_de(sesion, e)) or f"recibido n.º {e.id}"
+    cargo_antes = e.remitente_cargo or ""
+    if datos.sentido == "al_directorio":
+        if not cargo_antes.strip():
+            raise HTTPException(422, "El recibido no tiene cargo del remitente que llevar al directorio.")
+        r = await puertos.actualizar_persona(e.remitente_persona_id, {campo: cargo_antes}, usuario.id, f"Mesa de Partes {origen}")
+        if campo in r["protegidos"]:
+            raise HTTPException(409, "El cargo de esa persona lo dicta su cuenta de Qillqa: se cambia en Administración.")
+        hecho = f"«{cargo_antes}» guardado como cargo {donde}" if r["cambiados"] else "el directorio ya decía lo mismo"
+    elif datos.sentido == "del_directorio":
+        p = (await puertos.fichas([e.remitente_persona_id], []))["personas"].get(e.remitente_persona_id) or {}
+        nuevo = str(p.get(campo) or "").strip()
+        if not nuevo:
+            raise HTTPException(422, f"La persona del directorio no tiene cargo {donde}.")
+        e.remitente_cargo = nuevo
+        hecho = f"cargo «{nuevo}» tomado del directorio"
+    else:
+        extra = dict(e.ficha_extra or {})
+        extra["cargo_conciliado"] = cargo_antes
+        e.ficha_extra = extra
+        hecho = "los dos cargos se mantienen"
+    # La misma persona en sus otros recibidos que decían el mismo cargo: lo acordado vale también para ellos.
+    otros = (await sesion.execute(select(Entrada).where(Entrada.remitente_persona_id == e.remitente_persona_id, Entrada.id != e.id))).scalars().all()
+    tocados = 0
+    for o in otros:
+        if (o.remitente_cargo or "") != cargo_antes:
+            continue
+        if datos.sentido == "mantener":
+            extra = dict(o.ficha_extra or {})
+            extra["cargo_conciliado"] = cargo_antes
+            o.ficha_extra = extra
+        else:
+            o.remitente_cargo = e.remitente_cargo
+        tocados += 1
+    if tocados:
+        hecho += f"; también en {tocados} recibido{'s' if tocados > 1 else ''} más de la misma persona"
+    if t is not None:
+        mv.movimiento(sesion, t, "directorio", f"Remitente: {hecho}.", publico=False, usuario_id=usuario.id)
+    await sesion.commit()
+    return {"hecho": hecho, **(await _remitente_y_coincidencias(t, e))}

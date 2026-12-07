@@ -15,6 +15,8 @@ la capacidad no está (Punku solo, con el anfitrión mínimo):
   remitente, el borrador de respuesta); sin él, el recibido no se cruza con documentos propios;
 - «relaciones.v1» (P1b): el grafo de Qillqa (lo que responde a qué); se escribe DESPUÉS del commit de Punku, y un fallo
   allí se anota sin deshacer lo de Punku (la conciliación lo vuelve a intentar).
+- «biblioteca.v1» (la aprovecha, 2026-11-18): la norma que llega como anexo, ¿ya está en la biblioteca Calibre? y la ruta
+  de su PDF para enlazarla (punku/normas.py, `archivo.enlazar_a`); sin ella, la norma se guarda como cualquier anexo.
 
 La campana y los eventos de las reglas no se piden: salen por su bandeja (servicios/punku_eventos.py).
 """
@@ -68,6 +70,21 @@ async def para_cruzar() -> tuple[list, list]:
     return await directorio.para_cruzar() if directorio is not None else ([], [])
 
 
+async def en_el_directorio(palabra: str, limite: int = 200) -> tuple[set[int], set[int]]:
+    """(instituciones, personas) activas cuyo nombre o siglas contiene la palabra ya normalizada (minúsculas, sin
+    tildes), para hallar lo recibido por la institución o la persona vinculadas (2026-11-13); sin directorio, nada."""
+    directorio = opcional("directorio.v1")
+    if directorio is None or not palabra:
+        return set(), set()
+    try:
+        hallado = await directorio.buscar(palabra, limite)
+    except Exception:   # la búsqueda de la lista no cae porque el directorio falle: busca en lo propio
+        log.warning("El directorio no respondió a la búsqueda de «%s».", palabra, exc_info=True)
+        return set(), set()
+    return ({int(i["id"]) for i in hallado.get("instituciones") or ()},
+            {int(p["id"]) for p in hallado.get("personas") or ()})
+
+
 async def institucion_por_ruc(ruc: str) -> int | None:
     directorio = opcional("directorio.v1")
     return await directorio.institucion_por_ruc(ruc) if directorio is not None and ruc else None
@@ -79,6 +96,15 @@ def directorio():
     if d is None:
         raise HTTPException(503, "El directorio no está disponible.")
     return d
+
+
+async def actualizar_persona(persona_id: int, cambios: dict, usuario_id: int, motivo: str) -> dict:
+    """La ficha de la persona del directorio, al día con lo que dice un recibido (2026-11-08): solo cargo, celular, correo
+    y área; lo que dicta una cuenta no se toca. 503 sin directorio; 404 si la persona no existe."""
+    try:
+        return await directorio().actualizar_persona(persona_id, cambios, usuario_id, motivo)
+    except LookupError as error:
+        raise HTTPException(404, str(error)) from error
 
 
 def remitente_vigente(texto: str, cargo: str, persona: tuple[str, str] | None = None,
@@ -159,6 +185,18 @@ async def breves(ids) -> dict[int, dict]:
     return await d.breves(ids) if d is not None and ids else {}
 
 
+async def documento_texto(doc_id: int) -> dict | None:
+    """El documento propio con su cuerpo en texto llano ({numero, asunto, fecha, estado, parrafos, texto}), para el pedido
+    original del análisis (2026-11-07); un Qillqasqa anterior sin `texto` da su breve."""
+    d = _documentos()
+    if d is None:
+        return None
+    try:
+        return await d.texto(doc_id)
+    except AttributeError:
+        return (await d.breves([doc_id])).get(doc_id)
+
+
 async def documento_citado(cita: dict) -> dict | None:
     d = _documentos()
     return await d.citado(cita) if d is not None else None
@@ -196,6 +234,30 @@ async def relaciones_de(entidad: str) -> list[dict]:
     return await r.de(entidad) if r is not None else []
 
 
+async def respuesta_retirada(entrada_id: int, doc_id: int) -> None:
+    """Deshace `respuesta_recibida` (2026-10-28): la relación y la actuación salen del seguimiento del oficio (después
+    del commit; un fallo se anota y no deshace nada)."""
+    d = _documentos()
+    if d is None or not hasattr(d, "respuesta_retirada"):
+        return
+    try:
+        await d.respuesta_retirada(entrada_id, doc_id)
+    except Exception:  # noqa: BLE001
+        log.exception("respuesta_retirada falló (entrada %s, documento %s)", entrada_id, doc_id)
+
+
+async def destinatarios_de(doc_id: int) -> dict | None:
+    """Los destinatarios del documento propio, para llevar quién respondió y quién falta (2026-10-28)."""
+    d = _documentos()
+    return await d.destinatarios_de(doc_id) if d is not None and hasattr(d, "destinatarios_de") else None
+
+
+async def esperan_respuesta() -> list[dict]:
+    """Los documentos enviados que llevan plazo de respuesta, con sus destinatarios (2026-10-28); sin el módulo, ninguno."""
+    d = _documentos()
+    return await d.esperan_respuesta() if d is not None and hasattr(d, "esperan_respuesta") else []
+
+
 async def registrar_relaciones(lista: list[dict]) -> None:
     """Registra en el grafo de Qillqa las relaciones de `lista` (las de `entradas.relacion_respuesta`), después del
     commit de Punku; un fallo se anota y no deshace nada."""
@@ -213,3 +275,31 @@ async def quitar_relacion(origen: str, destino: str, tipo: str, contexto: str | 
     r = opcional("relaciones.v1")
     if r is not None:
         await r.quitar(origen, destino, tipo, contexto=contexto, fuente=fuente)
+
+
+# --- la biblioteca: la norma que llega como anexo (2026-11-18) ---------------------------------------------------
+
+
+def norma_en_biblioteca(clave: str, sha256: str = "", tamano: int = 0) -> list[dict]:
+    """Los libros de la biblioteca Calibre que son la norma `clave` o el mismo archivo: [{calibre_id, titulo, ruta,
+    identico, por}], el idéntico primero; sin «biblioteca.v1» (o si falla), ninguno. Lee disco: llamarla fuera del bucle."""
+    b = opcional("biblioteca.v1")
+    if b is None:
+        return []
+    try:
+        return list(b.norma(clave, sha256, tamano) or [])
+    except Exception:  # noqa: BLE001 — sin biblioteca, la norma se guarda como cualquier anexo
+        log.warning("La biblioteca no respondió por la norma «%s».", clave, exc_info=True)
+        return []
+
+
+def pdf_de_biblioteca(calibre_id: int) -> dict | None:
+    """{calibre_id, titulo, ruta} del PDF de un libro de la biblioteca; None sin «biblioteca.v1» o si no lo tiene."""
+    b = opcional("biblioteca.v1")
+    if b is None:
+        return None
+    try:
+        return b.pdf(int(calibre_id))
+    except Exception:  # noqa: BLE001
+        log.warning("La biblioteca no dio el PDF del libro %s.", calibre_id, exc_info=True)
+        return None

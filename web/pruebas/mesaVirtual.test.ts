@@ -2,7 +2,8 @@
 //   node --test pruebas/*.test.ts
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { errorDoc, fechaHora, peso, rucValido, soloDoc, textoHorario } from '../src/componentes/mesa/modelo.ts'
+import { errorDoc, fechaHora, rucValido, soloDoc, textoHorario } from '../src/componentes/mesa/modelo.ts'
+import { peso } from '../src/componentes/peso.ts'
 
 const conVerificador = (base: string) => {
   const pesos = [5, 4, 3, 2, 7, 6, 5, 4, 3, 2]

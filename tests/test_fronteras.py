@@ -5,7 +5,8 @@ from pathlib import Path
 
 PAQUETE = Path(__file__).resolve().parents[1] / "punku"
 TERCEROS = {"fastapi", "sqlalchemy", "pydantic", "pydantic_settings", "jwt", "PIL", "pillow_heif", "starlette", "tiqsi",
-            "cv2", "numpy", "multipart", "httpx"}
+            "cv2", "numpy", "multipart", "httpx", "yaml", "openpyxl", "pymupdf"}   # yaml y openpyxl: declarados en pyproject (2026-11-07);
+# pymupdf (2026-11-08): el PDF para ver sin acciones al abrirse (pdf_vista.py), la versión de Qillqa
 
 
 def _importados(archivo: Path) -> set[str]:

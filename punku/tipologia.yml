@@ -1,0 +1,777 @@
+# punku/tipologia.yml — la TIPOLOGÍA DOCUMENTAL de la Mesa de Partes (2026-11-07; punku/tipologia.py).
+#
+# Edison: «no quiero que la arquitectura quede limitada al CUI y a los proyectos de ley; diseña una arquitectura que
+# permita incorporar nuevos tipos de documentos sin modificar el sistema cada vez que aparece una nueva categoría».
+#
+# Aquí, y solo aquí, se declara:
+#   - `tipos`: qué documentos llegan (tipo documental), por qué señales los reconoce la regla, qué códigos suelen traer,
+#     qué PERFIL de análisis les corresponde y a qué tipo de CASO alimentan;
+#   - `perfiles`: los procedimientos del análisis especializado (prompt 26): qué debe establecer cada uno;
+#   - `casos`: las fichas que reúnen documentos (proyecto de inversión por CUI, proyecto de ley…), con su clave y sus campos.
+# Un tipo nuevo es una entrada más en este archivo: la ficha lo ofrece, la regla lo reconoce, el prompt de recepción lo
+# recibe en su lista y el análisis usa su perfil. Lo comprueba tests/test_tipologia.py (claves, perfiles y casos que
+# existen). Las señales son minúsculas sin tildes; basta una para proponer el tipo, que la persona confirma.
+version: 1
+
+tipos:
+  # --- comunicaciones -------------------------------------------------------------------------------------------------
+  oficio:            {etiqueta: Oficio, familia: comunicacion, senales: [oficio n, oficio no, oficio multiple], perfil: general}
+  memorando:         {etiqueta: Memorando, familia: comunicacion, senales: [memorando, memorandum, memorando multiple], perfil: general}
+  carta:             {etiqueta: Carta, familia: comunicacion, senales: [carta n, carta notarial, carta simple], perfil: general}
+  solicitud:         {etiqueta: Solicitud, familia: comunicacion, senales: [solicito, solicitud, recurro a su despacho], perfil: solicitud_ciudadana, caso: solicitud_ciudadana}
+  invitacion:        {etiqueta: Invitación, familia: agenda, senales: [invita, invitacion, tiene el agrado de invitar], perfil: invitacion}
+  citacion:          {etiqueta: Citación o convocatoria, familia: agenda, senales: [citacion, convoca, sesion ordinaria, sesion extraordinaria], perfil: invitacion}
+  agenda:            {etiqueta: Agenda o programa, familia: agenda, senales: [agenda, programa de actividades, orden del dia], perfil: invitacion}
+  comunicado:        {etiqueta: Comunicado o pronunciamiento, familia: comunicacion, senales: [pronunciamiento, comunicado, opinion institucional], perfil: general}
+  # --- respuestas e información ---------------------------------------------------------------------------------------
+  respuesta_pedido:  {etiqueta: Respuesta a un pedido de información, familia: respuesta, senales: [respuesta al pedido, respuesta al pedido de informacion, en atencion a su oficio, en atencion al oficio, atencion al pedido, remito la informacion], perfil: respuesta_pedido, caso: pedido_informacion, identificadores: [oficio, pedido, expediente]}
+  pedido_informacion: {etiqueta: Pedido de información, familia: pedido, senales: [pedido de informacion, solicito informacion, acceso a la informacion publica], perfil: pedido_informacion, caso: pedido_informacion}
+  informe:           {etiqueta: Informe, familia: informe, senales: [informe n, informe no, informe legal], perfil: informe}
+  informe_tecnico:   {etiqueta: Informe técnico, familia: informe, senales: [informe tecnico, opinion tecnica, evaluacion tecnica], perfil: informe, identificadores: [cui, expediente]}
+  informe_actividades: {etiqueta: Informe de actividades, familia: informe, senales: [informe de actividades, informe de gestion], perfil: gestion_institucional}
+  acta:              {etiqueta: Acta, familia: acuerdo, senales: [acta de, siendo las, en la ciudad de, acuerdos], perfil: compromisos}
+  servicio_publico:  {etiqueta: Documento sobre un servicio público o un sector, familia: gestion, senales: [institucion educativa, centro de salud, establecimiento de salud, puesto de salud, servicio de agua, sistema de agua potable, carretera, trocha, electrificacion, docentes, personal de salud, hospital, hemodialisis, qali warma, wasi mikuna, pension 65, programa juntos, cuna mas, programa contigo, vaso de leche, comedor popular, telefonia movil, internet, transporte publico], perfil: servicios_publicos, caso: servicio_publico}
+  compromiso:        {etiqueta: Compromiso o acuerdo, familia: acuerdo, senales: [acta de compromiso, se compromete, compromisos asumidos], perfil: compromisos}
+  # --- inversión pública y obras --------------------------------------------------------------------------------------
+  expediente_tecnico: {etiqueta: Expediente técnico, familia: inversion, senales: [expediente tecnico, estudio definitivo, perfil de inversion, ficha tecnica], perfil: expediente_tecnico, caso: proyecto_inversion, identificadores: [cui, snip, expediente]}
+  proyecto_inversion: {etiqueta: Documento de un proyecto de inversión, familia: inversion, senales: [proyecto de inversion, cui, codigo unico de inversion, banco de inversiones, invierte.pe], perfil: inversion_publica, caso: proyecto_inversion, identificadores: [cui, snip]}
+  obra_publica:      {etiqueta: Documento de obra pública, familia: inversion, senales: [obra, residente de obra, supervisor de obra, valorizacion, liquidacion de obra, avance fisico, paralizacion de obra, ampliacion de plazo], perfil: obra_publica, caso: proyecto_inversion, identificadores: [cui]}
+  ejecucion_presupuestal: {etiqueta: Reporte de ejecución presupuestal, familia: presupuesto, senales: [ejecucion presupuestal, ejecucion presupuestaria, devengado, girado, certificacion presupuestal, avance de ejecucion], perfil: ejecucion_presupuestal, caso: proyecto_inversion, identificadores: [cui]}
+  # El pedido de incluir artículos o disposiciones en la Ley de Presupuesto o en un crédito suplementario (2026-11-12).
+  articulado_presupuestal: {etiqueta: Pedido de articulado para la Ley de Presupuesto, familia: presupuesto, senales: [inclusion de articulado, inclusion de articulados, articulado en la ley de presupuesto, incorporacion de articulos, propuesta de articulado, disposicion complementaria final], perfil: presupuestal, caso: articulo_presupuesto, identificadores: [cui, pl]}
+  presupuestal:      {etiqueta: Documento presupuestario, familia: presupuesto, senales: [presupuesto, credito suplementario, transferencia de partidas, modificacion presupuestaria, asignacion presupuestal, priorizacion, pia, pim, demanda adicional], perfil: presupuestal, caso: proyecto_inversion, identificadores: [cui]}
+  # --- legislativo ----------------------------------------------------------------------------------------------------
+  proyecto_ley:      {etiqueta: Proyecto o propuesta de ley, familia: legislativo, senales: [proyecto de ley, propuesta de ley, iniciativa legislativa, formula legal, exposicion de motivos], perfil: legislativo, caso: proyecto_ley, identificadores: [pl, norma]}
+  opinion_legislativa: {etiqueta: Opinión sobre un proyecto de ley, familia: legislativo, senales: [opinion sobre el proyecto de ley, opinion institucional, pronunciamiento sobre el proyecto], perfil: legislativo, caso: proyecto_ley, identificadores: [pl]}
+  solicitud_legislativa: {etiqueta: Pedido de modificación, archivo o continuidad legislativa, familia: legislativo, senales: [modificar el articulo, modificacion del articulo, archivo del proyecto, continuidad del proyecto, dictamen, priorizar el proyecto de ley], perfil: legislativo, caso: proyecto_ley, identificadores: [pl, norma]}
+  # --- control, fiscalización y ciudadanía ----------------------------------------------------------------------------
+  denuncia:          {etiqueta: Denuncia, familia: control, senales: [denuncia, denuncio, irregularidad, presunto], perfil: fiscalizacion, caso: fiscalizacion}
+  fiscalizacion:     {etiqueta: Documento de fiscalización, familia: control, senales: [fiscalizacion, control posterior], perfil: fiscalizacion, caso: fiscalizacion}
+  informe_control:   {etiqueta: Informe de control, supervisión o auditoría, familia: control, senales: [informe de control, contraloria, auditoria, organo de control institucional, control concurrente, informe de supervision, situacion adversa], perfil: informe_control, caso: fiscalizacion}
+  documento_judicial: {etiqueta: Documento judicial o procesal, familia: control, senales: [expediente judicial, juzgado, sala penal, sala civil, procuraduria, sentencia, habeas corpus, demanda de amparo, fiscalia, carpeta fiscal], perfil: caso_juridico, caso: fiscalizacion, identificadores: [expediente]}
+  contrato:          {etiqueta: Contratación pública (proceso o contrato), familia: contratacion, senales: [contrato n, licitacion publica, adjudicacion simplificada, concurso publico, proceso de seleccion, buena pro, orden de compra, orden de servicio, ejecucion contractual, resolucion de contrato], perfil: contratacion_publica}
+  emergencia:        {etiqueta: Emergencia o riesgo de desastre, familia: emergencia, senales: [emergencia, damnificados, afectados, huaico, inundacion, sismo, helada, friaje, incendio, declaratoria de emergencia, defensa civil, indeci, incendio forestal, lluvias intensas, deslizamiento, sequia, estado de emergencia, rehabilitacion de la zona], perfil: emergencia, caso: emergencia}
+  intervencion:      {etiqueta: Solicitud de intervención, familia: control, senales: [solicito su intervencion, interceda, intervencion de la entidad], perfil: solicitud_ciudadana, caso: solicitud_ciudadana}
+  # --- los asuntos que el despacho sigue los próximos años (2026-11-14; qillqa docs/plataforma/propuesta-tipos-de-caso.md) --
+  # Cada uno alimenta su tipo de caso: la materia dice DE QUÉ trata el documento y el caso reúne lo que llega del asunto.
+  demanda_laboral:   {etiqueta: Demanda laboral, gremial o previsional, familia: laboral, senales: [sindicato, federacion de trabajadores, federacion nacional de trabajadores, pliego de reclamos, negociacion colectiva, escala remunerativa, homologacion, nombramiento, contrato administrativo de servicios, servidores cas, trabajadores cas, personal cas, regimen laboral, decreto legislativo 728, decreto legislativo 276, decreto legislativo 1057, cafae, bonificacion, compensacion por tiempo de servicios, cese laboral, jubilacion, cesantes, decreto ley 20530, reposicion laboral, estabilidad laboral, derechos laborales], perfil: demanda_laboral, caso: demanda_laboral}
+  conflicto_social:  {etiqueta: Conflicto social o socioambiental, familia: conflicto, senales: [conflicto social, conflicto socioambiental, paro indefinido, paro regional, huelga indefinida, protesta, movilizacion, bloqueo de vias, toma de local, mesa de dialogo, defensoria del pueblo, consulta previa, contaminacion, pasivos ambientales, actividad minera, cabecera de cuenca, comunidades afectadas], perfil: conflicto_social, caso: conflicto_social}
+  demarcacion_territorial: {etiqueta: Demarcación territorial (creación de distritos, límites), familia: territorio, senales: [demarcacion territorial, creacion del distrito, creacion de distrito, distritalizacion, categorizacion, recategorizacion, centro poblado, limites territoriales, saneamiento y organizacion territorial, estudio de diagnostico y zonificacion, controversia limitrofe, ordenamiento territorial], perfil: demarcacion_territorial, caso: demarcacion_territorial}
+  derechos_humanos:  {etiqueta: Derechos humanos, víctimas y reparaciones, familia: derechos, senales: [derechos humanos, reparaciones, plan integral de reparaciones, registro unico de victimas, cman, consejo de reparaciones, victimas de la violencia, periodo de violencia, desaparecidos, detencion arbitraria, consejo de derechos humanos, corte interamericana, victimas de las protestas, memoria historica], perfil: derechos_humanos, caso: derechos_humanos}
+  control_politico:  {etiqueta: Control político (ministros, mociones de control, investigaciones), familia: control, senales: [control politico, interpelacion, censura, mocion de interpelacion, mocion de censura, invitar al ministro, citar al ministro, comision investigadora, estacion de preguntas, cuestion de confianza, vacancia presidencial], perfil: fiscalizacion, caso: control_politico}
+  pedido_iniciativa: {etiqueta: Pedido de presentar una ley o una moción, familia: legislativo, senales: [presentar un proyecto de ley, presentacion de un proyecto de ley, presentar una iniciativa, iniciativa legislativa, proposicion legislativa, propuesta legislativa, mocion de orden del dia, haga suyo el proyecto, desarchivamiento, desarchivo, nueva presentacion, declarar de interes nacional, declara de necesidad publica, ley de creacion], perfil: legislativo, caso: iniciativa_legislativa, identificadores: [pl]}
+  implementacion_normativa: {etiqueta: Implementación o reglamentación de una ley, familia: legislativo, senales: [reglamentacion de la ley, reglamento de la ley, implementacion de la ley, cumplimiento de la ley, implementacion efectiva, aprobacion del reglamento, dispuesta por la ley, plazo para reglamentar], perfil: implementacion_normativa, caso: implementacion_norma, identificadores: [norma]}
+  financiamiento:    {etiqueta: Pedido de financiamiento sin proyecto registrado, familia: presupuesto, senales: [financiamiento, intermediacion de financiamiento, interceder para el financiamiento, transferencia financiera, convenio de financiamiento, gestion de presupuesto, canalizacion de presupuesto, asignacion de recursos, ficha tecnica estandar, idea de proyecto], perfil: presupuestal, caso: financiamiento}
+  # --- representación -------------------------------------------------------------------------------------------------
+  representacion:    {etiqueta: Documento de la Semana de representación, familia: representacion, senales: [semana de representacion, visita de trabajo, audiencia publica], perfil: representacion, caso: actividad_representacion}
+  # --- formas que no son un tipo de documento -------------------------------------------------------------------------
+  anexo:             {etiqueta: Anexo, familia: anexo, senales: [anexo n, anexo no], perfil: general}
+  fotografia:        {etiqueta: Fotografía o panel fotográfico, familia: anexo, senales: [panel fotografico, registro fotografico], perfil: general}
+  hoja_calculo:      {etiqueta: Hoja de cálculo o cuadro, familia: anexo, senales: [], perfil: datos_tablas}
+  presentacion:      {etiqueta: Presentación, familia: anexo, senales: [], perfil: general}
+  otro:              {etiqueta: Otro, familia: otro, senales: [], perfil: general}
+
+# Los PERFILES del análisis especializado (el segundo nivel de la IA, 2026-11-07; la colección de prompts especializados,
+# `prompts/06 legislativo/analisis/`, con el `prompt_26` como motor que elige). Cada perfil ES un prompt: un procedimiento
+# con una finalidad propia, lo que debe establecer, lo que necesita del contexto que arma Qillqa y la ficha de caso que
+# alimenta. Todos devuelven el mismo bloque `analisis-documental` (el contrato es de Qillqa) y todos distinguen lo EXTRAÍDO
+# (con su página o cita), lo ya REGISTRADO, lo NUEVO, lo que se propone ACTUALIZAR, las ACCIONES y lo que queda POR
+# VERIFICAR. Un perfil nuevo = una entrada aquí + su prompt + su variante en el esquema de pegado de Qillqa.
+#   categoria: la del catálogo de prompts de Qillqa (`esquemas/pegado/catalogo.yml`); necesita: qué piezas del contexto
+#   pide (ficha, texto, caso, documentos_caso, anexos, pedido_original, mef, identificadores, inteligencia);
+#   tambien: otros perfiles que suelen caber con el mismo documento (un informe técnico de una obra: inversión y
+#   presupuesto); ficha: el tipo de caso que alimenta ('' si ninguno).
+perfiles:
+  general:
+    etiqueta: Correspondencia general (oficio, carta, comunicación)
+    categoria: correspondencia
+    finalidad: Qué informa o pide una comunicación y qué acción exige de la entidad.
+    establece: ["qué informa o pide el documento", "quién firma, con qué cargo y entidad, y a quién se dirige", "qué documentos cita como referencia o antecedente", "qué acción requiere de la entidad (responder, derivar, archivar, agendar)", "qué plazos corren y desde cuándo"]
+    necesita: [ficha, texto, caso, identificadores]
+    ficha: ""
+    tambien: [invitacion, respuesta_pedido]
+    prompt: prompts/06 legislativo/analisis/prompt_18_correspondencia_general.md
+  inversion_publica:
+    etiqueta: Proyecto de inversión pública (CUI)
+    categoria: inversion
+    finalidad: Qué dice un documento de un proyecto de inversión y qué cambia en su ficha.
+    establece: ["CUI y nombre del proyecto; entidad responsable, unidad formuladora y unidad ejecutora", "ubicación y población beneficiaria si constan", "fase del ciclo de inversión (programación, formulación y evaluación, ejecución, funcionamiento) y estado del expediente técnico", "montos que constan (inversión viable o actualizada, PIA, PIM, devengado) y avance físico y financiero", "problemas, observaciones o retrasos documentados y su causa declarada", "qué pide quien escribe (priorización, financiamiento, opinión, gestión) y a quién", "qué aporta de nuevo frente a lo registrado y lo que dijo el MEF", "compromisos y plazos; qué falta para la siguiente etapa"]
+    necesita: [ficha, texto, caso, documentos_caso, mef, identificadores]
+    ficha: proyecto_inversion
+    tambien: [expediente_tecnico, obra_publica, ejecucion_presupuestal, presupuestal]
+    prompt: prompts/06 legislativo/analisis/prompt_01_proyecto_de_inversion.md
+  expediente_tecnico:
+    etiqueta: Expediente técnico o estudio de un proyecto
+    categoria: inversion
+    finalidad: Qué contiene y qué observaciones tiene un expediente técnico, y qué falta para aprobarlo.
+    establece: ["el proyecto (CUI) y el documento técnico (expediente, estudio definitivo, ficha técnica, perfil) con su fecha y su autor", "componentes y metas físicas del expediente", "presupuesto del expediente y su fecha de precios; plazo de ejecución", "estado del expediente (en elaboración, observado, aprobado, con resolución de aprobación) y quién lo aprueba", "observaciones del evaluador y las que quedan por levantar", "consistencia entre lo declarado viable y lo que el expediente contiene (monto, metas, plazo) cuando ambos constan", "requisitos pendientes para la siguiente etapa (aprobación, registro en el Banco de Inversiones, convocatoria)"]
+    necesita: [ficha, texto, caso, documentos_caso, mef, identificadores, anexos]
+    ficha: proyecto_inversion
+    tambien: [inversion_publica, obra_publica]
+    prompt: prompts/06 legislativo/analisis/prompt_02_expediente_tecnico.md
+  obra_publica:
+    etiqueta: Ejecución de obra (avance, retrasos, paralización, liquidación)
+    categoria: inversion
+    finalidad: En qué estado está una obra pública, qué la retrasa y qué falta para recibirla.
+    establece: ["la obra y su proyecto (CUI); contratista, supervisor o residente, modalidad de ejecución", "plazo contractual, fecha de inicio, ampliaciones y la fecha de término prevista", "avance físico y financiero declarados, valorizaciones y su periodo", "retrasos, paralizaciones, adicionales, deductivos y controversias, con la causa que el documento declara", "recepción, observaciones de la recepción y liquidación: hecha, en trámite o pendiente, con montos y saldos", "qué pide quien escribe y qué le corresponde hacer al despacho"]
+    necesita: [ficha, texto, caso, documentos_caso, mef, identificadores]
+    ficha: proyecto_inversion
+    tambien: [inversion_publica, contratacion_publica, ejecucion_presupuestal]
+    prompt: prompts/06 legislativo/analisis/prompt_03_ejecucion_de_obra.md
+  ejecucion_presupuestal:
+    etiqueta: Ejecución presupuestal (PIA, PIM, certificado, devengado)
+    categoria: presupuesto
+    finalidad: Qué se asignó, modificó, devengó y giró, y por qué difiere.
+    establece: ["la entidad, el pliego o la unidad ejecutora y el año fiscal", "para cada meta, proyecto (CUI) o partida: PIA, PIM, certificado, compromiso, devengado y girado, con la fecha de corte", "la fuente de financiamiento y la genérica de gasto cuando constan", "el avance porcentual que el documento declara y el que se calcula de sus cifras, señalando la diferencia", "qué explica la baja o alta ejecución según el documento y qué queda sin explicar", "saldos, reversiones, modificaciones presupuestarias y transferencias documentadas"]
+    necesita: [ficha, texto, caso, documentos_caso, anexos, identificadores]
+    ficha: proyecto_inversion
+    tambien: [inversion_publica, presupuestal, datos_tablas]
+    prompt: prompts/06 legislativo/analisis/prompt_04_ejecucion_presupuestal.md
+  presupuestal:
+    etiqueta: Demanda o gestión presupuestal (asignación, priorización, transferencia)
+    categoria: presupuesto
+    finalidad: Qué recursos pide una entidad, para qué y qué documento debe emitir el despacho.
+    establece: ["qué se pide (asignación, priorización, crédito suplementario, transferencia de partidas, demanda adicional, continuidad)", "para qué proyectos o actividades (CUI, nombre, monto por cada uno y total)", "en qué marco normativo (la ley de presupuesto del año al que se pide, un decreto supremo, un crédito suplementario)", "qué entidad lo pide, a quién y con qué sustento", "plazos del ciclo presupuestario que corren", "qué documento debe emitir el despacho, a quién y con qué datos"]
+    necesita: [ficha, texto, caso, documentos_caso, mef, identificadores]
+    ficha: proyecto_inversion
+    tambien: [inversion_publica, ejecucion_presupuestal]
+    prompt: prompts/06 legislativo/analisis/prompt_05_demanda_presupuestal.md
+  legislativo:
+    etiqueta: Opinión o pedido sobre un proyecto de ley
+    categoria: legislativo
+    finalidad: Qué opina o pide un documento sobre una iniciativa legislativa.
+    establece: ["número, título, autoría y materia del proyecto de ley al que se refiere", "artículos involucrados y los que se propone modificar; texto vigente y texto propuesto si constan", "la posición de quien escribe (a favor, en contra, con observaciones) y sus argumentos", "si el documento es una SOLICITUD (modificar, archivar, continuar, priorizar), una PROPUESTA, una RECOMENDACIÓN o una DECISIÓN formal de un órgano competente", "entidades y opiniones técnicas que cita", "el estado de la iniciativa solo si una fuente oficial del contexto lo dice; si no, por verificar en Yachay"]
+    necesita: [ficha, texto, caso, documentos_caso, inteligencia, identificadores]
+    ficha: proyecto_ley
+    tambien: []
+    prompt: prompts/06 legislativo/analisis/prompt_06_opinion_o_pedido_legislativo.md
+  respuesta_pedido:
+    etiqueta: Respuesta a un pedido de información
+    categoria: pedidos
+    finalidad: Qué respondió la entidad a un pedido de la entidad, qué falta y si conviene reiterar.
+    establece: ["qué pidió el despacho (cada punto), con qué oficio y en qué fecha, y a qué entidad", "qué respondió la entidad a cada punto y con qué anexos (cada anexo con el punto que atiende)", "qué punto quedó atendido, atendido en parte o sin atender, y por qué según la entidad", "si la entidad deriva a otra, pide plazo o declara no tener la información", "si corresponde reiterar, pedir ampliación o dar por atendido, con el plazo que rige", "cifras y hechos clave que la respuesta aporta"]
+    necesita: [ficha, texto, caso, pedido_original, anexos, identificadores]
+    ficha: pedido_informacion
+    tambien: [informe, datos_tablas, paquete_documental]
+    prompt: prompts/06 legislativo/analisis/prompt_07_respuesta_a_pedido.md
+  pedido_informacion:
+    etiqueta: Pedido de información (recibido o por formular)
+    categoria: pedidos
+    finalidad: Qué información pide un documento o qué pedido nuevo conviene hacer en un caso.
+    establece: ["quién pide, a quién y con qué fundamento", "cada pregunta o información requerida, con el periodo, el ámbito y el formato que pide", "el plazo que invoca y la fecha desde la que corre", "qué de lo pedido ya tiene el despacho en el caso y qué no", "si el despacho debe responder, derivar o formular un pedido nuevo, a qué entidad y con qué preguntas", "el borrador del oficio del pedido cuando corresponde"]
+    necesita: [ficha, texto, caso, documentos_caso, identificadores]
+    ficha: pedido_informacion
+    tambien: [respuesta_pedido, general]
+    prompt: prompts/06 legislativo/analisis/prompt_08_pedido_de_informacion.md
+  informe:
+    etiqueta: Informe técnico o institucional
+    categoria: informes
+    finalidad: Qué halló y recomendó un informe, y qué le toca hacer al despacho con ello.
+    establece: ["el informe (número, autor, entidad, fecha, periodo) y a pedido de quién se hizo", "el problema o encargo que atiende y el método o las fuentes que declara", "hallazgos con su evidencia (página o cuadro) y cifras clave con unidad y periodo", "conclusiones y recomendaciones, cada una con su destinatario", "compromisos con responsable y plazo", "qué cambia frente a lo registrado en el caso y qué debe hacer el despacho"]
+    necesita: [ficha, texto, caso, documentos_caso, anexos, identificadores]
+    ficha: ""
+    tambien: [informe_control, datos_tablas, inversion_publica]
+    prompt: prompts/06 legislativo/analisis/prompt_09_informe_tecnico_o_institucional.md
+  informe_control:
+    etiqueta: Informe de supervisión, control o auditoría
+    categoria: informes
+    finalidad: Qué observó un órgano de control, qué recomienda y cómo va cada recomendación.
+    establece: ["el servicio o supervisión (modalidad, entidad examinada, periodo, órgano que lo emite)", "cada observación o hallazgo con su condición, criterio, efecto y causa (o la que falta)", "presuntas responsabilidades solo como el informe las señala, por cargo y nunca por nombre", "recomendaciones con destinatario, hallazgo que atacan y estado de implementación si consta", "qué debe seguir el despacho y a quién pedir el estado de cada recomendación"]
+    necesita: [ficha, texto, caso, documentos_caso, anexos, identificadores]
+    ficha: fiscalizacion
+    tambien: [fiscalizacion, cumplimiento_recomendaciones]
+    prompt: prompts/06 legislativo/analisis/prompt_10_informe_de_control.md
+  gestion_institucional:
+    etiqueta: Gestión institucional (procedimientos, instrumentos, metas)
+    categoria: gestion
+    finalidad: Qué problema de gestión expone un documento, quién responde y qué acción cabe.
+    establece: ["la entidad y la unidad orgánica; el procedimiento, servicio o instrumento de gestión (POI, PEI, ROF, directiva) en cuestión", "el problema administrativo documentado: etapas, plazos vencidos, requisitos, responsables", "metas, indicadores y resultados declarados frente a los programados, con su fuente", "capacidades y limitaciones que la entidad declara (personal, recursos, competencias)", "coordinación entre entidades: quién debe hacer qué y qué acuerdo o traba consta", "qué acción institucional se pide o se recomienda y qué le toca al despacho"]
+    necesita: [ficha, texto, caso, documentos_caso, identificadores]
+    ficha: ""
+    tambien: [informe, servicios_publicos, cumplimiento_recomendaciones]
+    prompt: prompts/06 legislativo/analisis/prompt_11_gestion_institucional.md
+  servicios_publicos:
+    etiqueta: Servicios públicos y sectores (educación, salud, agua, vías)
+    categoria: gestion
+    finalidad: Qué dice un documento de un servicio público y qué entidad debe atenderlo.
+    establece: ["el sector y el servicio (educación, salud, agua y saneamiento, transporte, electricidad, agricultura) y el ámbito territorial", "las instituciones o establecimientos nombrados (escuelas, postas, sistemas, vías) con su código si consta", "cobertura, calidad, infraestructura, equipamiento y personal según el documento, con cifras y periodo", "necesidades, brechas y solicitudes, con la población afectada", "la entidad competente por nivel de gobierno (nacional, regional, local) según lo que el documento declara", "proyectos o acciones en curso relacionados y qué pide al despacho"]
+    necesita: [ficha, texto, caso, documentos_caso, identificadores]
+    ficha: servicio_publico
+    tambien: [problemas_territoriales, inversion_publica, gestion_institucional]
+    prompt: prompts/06 legislativo/analisis/prompt_12_servicios_publicos_y_sectores.md
+  fiscalizacion:
+    etiqueta: Denuncia o caso de fiscalización
+    categoria: fiscalizacion
+    finalidad: Qué hechos se denuncian, qué está probado y qué instrumento de control cabe.
+    establece: ["los hechos, en orden cronológico, con su fuente (quién los afirma y con qué documento)", "la entidad y los cargos señalados; nunca juicios sobre personas", "la norma presuntamente incumplida tal como el documento la cita", "qué está documentado y qué es afirmación sin respaldo", "qué información pedir, a quién y con qué fundamento; el instrumento de control que cabe (pedido de información, fiscalización, moción, denuncia ante el órgano competente)", "riesgos de plazo o de prescripción que el documento declare"]
+    necesita: [ficha, texto, caso, documentos_caso, anexos, identificadores]
+    ficha: fiscalizacion
+    tambien: [informe_control, caso_juridico, cumplimiento_recomendaciones]
+    prompt: prompts/06 legislativo/analisis/prompt_13_denuncia_o_fiscalizacion.md
+  cumplimiento_recomendaciones:
+    etiqueta: Cumplimiento de recomendaciones y compromisos institucionales
+    categoria: fiscalizacion
+    finalidad: Qué recomendaciones se cumplieron, cuáles en parte y cuáles no, según la evidencia.
+    establece: ["cada recomendación, observación o compromiso de origen, con su fuente y su destinatario", "qué respondió o hizo la entidad frente a cada una, con la evidencia que presenta", "el estado: cumplida, en proceso, pendiente, sin respuesta, con la fecha del último dato", "las que vencieron y las que no tienen plazo", "qué pedir, a quién y cuándo, para cerrar cada una"]
+    necesita: [ficha, texto, caso, documentos_caso, anexos, identificadores]
+    ficha: fiscalizacion
+    tambien: [informe_control, seguimiento_caso]
+    prompt: prompts/06 legislativo/analisis/prompt_14_cumplimiento_de_recomendaciones.md
+  representacion:
+    etiqueta: Actividad de la Semana de representación
+    categoria: representacion
+    finalidad: Sistematiza una actividad de representación con sus pedidos y compromisos.
+    establece: ["la actividad: lugar, fecha, entidad o comunidad visitada, participantes por cargo", "problemas identificados, cada uno con su sector y su entidad competente", "pedidos recibidos (qué, quién, a quién), y documentos y fotos entregados", "compromisos asumidos por el despacho y por otros, con responsable y plazo", "acciones de la entidad y documentos a emitir (oficios, pedidos, gestiones)", "lo que va al informe de la Semana"]
+    necesita: [ficha, texto, caso, documentos_caso, anexos, identificadores]
+    ficha: actividad_representacion
+    tambien: [solicitud_ciudadana, problemas_territoriales, compromisos]
+    prompt: prompts/06 legislativo/analisis/prompt_15_actividad_de_representacion.md
+  solicitud_ciudadana:
+    etiqueta: Solicitud ciudadana o pedido de intervención
+    categoria: ciudadania
+    finalidad: Quién pide qué al despacho, qué entidad es competente y qué acción corresponde.
+    establece: ["quién pide y en nombre de quién (persona, familia, organización, comunidad)", "el problema expuesto con lugar, fechas y antecedentes", "qué pide al despacho (interceder, oficiar, orientar, gestionar, acompañar)", "la entidad competente y el trámite o procedimiento que corresponde", "la acción de la entidad que cabe y el documento que debe emitirse, con sus datos", "qué datos personales trae y cómo tratarlos"]
+    necesita: [ficha, texto, caso, documentos_caso, anexos, identificadores]
+    ficha: solicitud_ciudadana
+    tambien: [representacion, servicios_publicos, general]
+    prompt: prompts/06 legislativo/analisis/prompt_16_solicitud_ciudadana.md
+  problemas_territoriales:
+    etiqueta: Problemas y brechas de un territorio
+    categoria: representacion
+    finalidad: Agrupa las necesidades y brechas de un territorio por sector y entidad competente.
+    establece: ["el territorio (departamento, provincia, distrito, centro poblado o comunidad) y la población que el documento declara", "cada problema o brecha por sector (educación, salud, agua, vías, electricidad, producción, seguridad), con su evidencia", "proyectos de inversión relacionados (CUI) y su estado documentado", "la entidad competente por nivel de gobierno para cada problema", "qué es dato comprobado, qué estimación y qué afirmación sin respaldo", "las acciones que pide el documento y las que caben al despacho, por prioridad declarada"]
+    necesita: [ficha, texto, caso, documentos_caso, anexos, identificadores]
+    ficha: actividad_representacion
+    tambien: [representacion, servicios_publicos, inversion_publica]
+    prompt: prompts/06 legislativo/analisis/prompt_17_problemas_territoriales.md
+  invitacion:
+    etiqueta: Invitación, citación o agenda
+    categoria: correspondencia
+    finalidad: Qué actividad se convoca, cuándo y dónde, y qué hay que confirmar o preparar.
+    establece: ["la actividad y quién convoca (entidad, cargo)", "fecha, hora, lugar y modalidad; si hay programa, sus puntos", "a quién se invita y en qué calidad (asistir, exponer, presidir, acompañar)", "qué se pide confirmar o preparar y hasta cuándo", "si corresponde asistir, delegar o excusarse, y el documento que cabe"]
+    necesita: [ficha, texto, caso, identificadores]
+    ficha: ""
+    tambien: [general, compromisos]
+    prompt: prompts/06 legislativo/analisis/prompt_19_invitacion_o_citacion.md
+  compromisos:
+    etiqueta: Acta, reunión o compromisos
+    categoria: correspondencia
+    finalidad: Qué se acordó en una reunión, quién se comprometió a qué y qué debe verificar el despacho.
+    establece: ["la reunión o acto (fecha, lugar, convocante) y los participantes por cargo o institución", "los temas tratados y los acuerdos, literales cuando el acta los numera", "cada compromiso con quién, qué, para cuándo y con qué condición", "lo que corresponde hacer al despacho y lo que debe verificar después", "los documentos que el acta cita o adjunta"]
+    necesita: [ficha, texto, caso, documentos_caso, anexos, identificadores]
+    ficha: ""
+    tambien: [representacion, cumplimiento_recomendaciones]
+    prompt: prompts/06 legislativo/analisis/prompt_20_acta_y_compromisos.md
+  contratacion_publica:
+    etiqueta: Contratación pública (proceso, contrato, ejecución contractual)
+    categoria: contrataciones
+    finalidad: Qué proceso o contrato describe el documento y cómo va su ejecución.
+    establece: ["la entidad, el objeto de la contratación y el procedimiento (nomenclatura, modalidad) con su número", "el proveedor o contratista y el monto adjudicado o contratado", "plazos, entregables, garantías y penalidades que el documento declara", "modificaciones, adicionales, ampliaciones, resoluciones de contrato y controversias documentadas", "el estado de la ejecución (en curso, concluida, resuelta, en arbitraje) según el documento", "qué pide quien escribe y qué información le falta al despacho para evaluarlo"]
+    necesita: [ficha, texto, caso, documentos_caso, anexos, identificadores]
+    ficha: ""
+    tambien: [obra_publica, fiscalizacion]
+    prompt: prompts/06 legislativo/analisis/prompt_21_contratacion_publica.md
+  emergencia:
+    etiqueta: Emergencia, desastre o riesgo
+    categoria: emergencias
+    finalidad: Qué evento ocurrió o amenaza, a quiénes afecta y qué entidad debe actuar.
+    establece: ["el evento (lluvia, huaico, sismo, helada, incendio, sequía, epidemia) con fecha, lugar y fuente", "población afectada o damnificada y daños a viviendas, servicios e infraestructura, con las cifras que constan", "la ayuda o intervención solicitada y la ya entregada", "las entidades que actúan o deben actuar según el documento (gobierno local, regional, sectores, defensa civil) y la declaratoria de emergencia si existe", "lo que el despacho puede gestionar y a quién oficiar", "qué cifras son preliminares y qué fuente las confirmaría"]
+    necesita: [ficha, texto, caso, documentos_caso, anexos, identificadores]
+    ficha: emergencia
+    tambien: [problemas_territoriales, servicios_publicos, inversion_publica]
+    prompt: prompts/06 legislativo/analisis/prompt_22_emergencia_y_riesgo.md
+  datos_tablas:
+    etiqueta: Tablas, cifras e indicadores de un documento
+    categoria: datos
+    finalidad: Extrae las tablas y cifras de un documento, comprobadas y listas para una hoja de cálculo.
+    establece: ["cada tabla con su título, filas y columnas, unidades y periodo, transcrita con fidelidad", "los indicadores y sus definiciones si el documento las da", "la consistencia interna (totales que suman, porcentajes que cierran, unidades uniformes) y las inconsistencias halladas", "la comparación con cifras ya registradas en el caso o en otros documentos, señalando diferencias", "las limitaciones de los datos que el documento declara", "qué dato pedir o confirmar y con qué fuente"]
+    necesita: [ficha, texto, caso, documentos_caso, anexos]
+    ficha: ""
+    tambien: [informe, ejecucion_presupuestal]
+    prompt: prompts/06 legislativo/analisis/prompt_23_tablas_y_cifras.md
+  paquete_documental:
+    etiqueta: Paquete de archivos de un envío (principal, anexos, versiones)
+    categoria: datos
+    finalidad: Ordena los archivos de un mismo envío y distingue el principal de anexos y repetidos.
+    establece: ["el documento principal del envío y por qué lo es", "cada anexo con su tipo documental, su número, su fecha y qué parte del principal o qué pregunta atiende", "archivos que son versiones o repeticiones de otro y cuál conviene conservar como vigente", "archivos que no pertenecen al envío o faltan según lo que el principal anuncia", "la ficha propuesta de cada anexo"]
+    necesita: [ficha, texto, anexos, caso, identificadores]
+    ficha: ""
+    tambien: [respuesta_pedido, datos_tablas]
+    prompt: prompts/06 legislativo/analisis/prompt_24_paquete_documental.md
+  seguimiento_caso:
+    etiqueta: Estado de un caso (documentos, respuestas, pendientes)
+    categoria: seguimiento
+    finalidad: Reconstruye la historia de un caso con sus pendientes y propone el siguiente paso.
+    establece: ["la línea de tiempo del caso: cada documento enviado o recibido con fecha, emisor y qué pidió o respondió", "qué pedidos tienen respuesta, cuáles parcial y cuáles ninguna, con los días transcurridos", "compromisos y acciones pendientes con responsable y plazo, y las vencidas", "contradicciones entre documentos y datos por verificar", "el siguiente paso que corresponde (reiterar, oficiar, cerrar, agendar) y el reporte breve para el despacho"]
+    necesita: [ficha, caso, documentos_caso, texto, identificadores]
+    ficha: ""
+    tambien: [cumplimiento_recomendaciones, respuesta_pedido]
+    prompt: prompts/06 legislativo/analisis/prompt_25_seguimiento_de_caso.md
+  caso_juridico:
+    etiqueta: Documento judicial o procesal (expedientes, informes de procuraduría, sentencias)
+    categoria: fiscalizacion
+    finalidad: En qué estado está un proceso judicial o administrativo y qué le corresponde al despacho.
+    establece: ["el proceso o procedimiento (tipo, número de expediente, instancia u órgano) y las partes por su condición procesal", "la materia y la pretensión; las normas y resoluciones que cita", "los actos procesales documentados con su fecha y el estado actual declarado", "plazos y audiencias próximas que constan", "lo que el documento pide al despacho y lo que el despacho puede hacer sin interferir (pedir información, acompañar, derivar)", "los datos personales y reservados que trae y cómo tratarlos"]
+    necesita: [ficha, texto, caso, documentos_caso, anexos, identificadores]
+    ficha: fiscalizacion
+    tambien: [fiscalizacion, solicitud_ciudadana]
+    prompt: prompts/06 legislativo/analisis/prompt_26_documento_judicial.md
+  # Los perfiles de los asuntos nuevos (2026-11-14; qillqa docs/plataforma/propuesta-tipos-de-caso.md).
+  conflicto_social:
+    etiqueta: Conflicto social o socioambiental
+    categoria: representacion
+    finalidad: Quiénes están en conflicto, por qué, en qué fase está y qué espacio de diálogo cabe.
+    establece: ["el conflicto: lugar, desde cuándo, tipo (socioambiental, laboral, por demarcación, por servicios, por gestión pública) y la fuente que lo reporta", "los actores con su papel (quien demanda, quien es demandado, quien media), por organización o cargo y nunca por juicios sobre personas", "las demandas, cada una con la entidad que puede atenderla por su competencia", "la fase según el documento (temprana, escalamiento, crisis, diálogo, desescalamiento) y los hechos de violencia o los riesgos que declara, con su fecha", "los espacios de diálogo (mesa, acta, compromisos) y su estado; si la Defensoría del Pueblo lo registra, lo que dice", "lo que pide al despacho y lo que el despacho puede hacer sin tomar partido (oficiar, convocar, pedir información, acompañar)"]
+    necesita: [ficha, texto, caso, documentos_caso, anexos, identificadores]
+    ficha: conflicto_social
+    tambien: [compromisos, problemas_territoriales, emergencia]
+    prompt: prompts/06 legislativo/analisis/prompt_27_conflicto_social.md
+  demanda_laboral:
+    etiqueta: Demanda laboral, gremial o previsional
+    categoria: ciudadania
+    finalidad: Qué colectivo pide qué derecho laboral o previsional, con qué base legal, cuánto cuesta y por qué vía se atiende.
+    establece: ["el colectivo (gremio, sindicato, federación o grupo de trabajadores o pensionistas), cuántos lo integran según el documento, la entidad empleadora y el pliego", "el régimen laboral o previsional (Decreto Legislativo 276, 728 o 1057, carreras especiales, Decreto Ley 19990 o 20530) y la condición que reclaman", "cada demanda (nombramiento, pase de régimen, escala, homologación, bonificación, CTS, cese, pensión), con la norma que la funda o que se pide cambiar", "el costo que el documento estima o la información que falta para estimarlo, y la fuente de financiamiento que propone", "la vía que corresponde a cada demanda (ley, decreto supremo, Ley de Presupuesto, negociación colectiva, resolución de la entidad, proceso judicial) y los proyectos de ley o normas relacionados", "lo que pide al despacho y el documento que cabe (pedido de información, opinión, proyecto, articulado presupuestal)"]
+    necesita: [ficha, texto, caso, documentos_caso, inteligencia, identificadores]
+    ficha: demanda_laboral
+    tambien: [legislativo, presupuestal]
+    prompt: prompts/06 legislativo/analisis/prompt_28_demanda_laboral.md
+  demarcacion_territorial:
+    etiqueta: Demarcación territorial (creación de distritos, límites)
+    categoria: representacion
+    finalidad: En qué etapa del procedimiento de demarcación está un pedido y qué falta para la ley.
+    establece: ["el ámbito: el centro poblado, el distrito o la provincia que se pide crear, categorizar o delimitar, con la circunscripción a la que pertenece hoy", "la acción de demarcación (creación, fusión, traslado de capital, categorización, delimitación, controversia de límites) según el documento", "la etapa en que está: estudio de diagnóstico y zonificación, saneamiento y organización territorial, expediente en el gobierno regional, informe de la Presidencia del Consejo de Ministros, proyecto de ley, con su documento de sustento", "los requisitos que el documento declara cumplidos (población, límites, servicios) y los que faltan", "los proyectos de ley anteriores o en curso con su número y su estado si una fuente oficial lo dice", "lo que pide al despacho y la entidad que debe actuar en la etapa siguiente"]
+    necesita: [ficha, texto, caso, documentos_caso, inteligencia, identificadores]
+    ficha: demarcacion_territorial
+    tambien: [legislativo, problemas_territoriales]
+    prompt: prompts/06 legislativo/analisis/prompt_29_demarcacion_territorial.md
+  derechos_humanos:
+    etiqueta: Derechos humanos, víctimas y reparaciones
+    categoria: ciudadania
+    finalidad: Qué derecho está en juego, de quiénes, qué obligación del Estado se invoca y cómo avanza su atención.
+    establece: ["las personas o el colectivo afectado por su condición (víctimas del periodo de violencia, de las protestas, personas detenidas, comunidades), nunca por su nombre salvo que el documento sea público", "el derecho invocado y la obligación del Estado, con la norma, el programa o el pronunciamiento internacional que el documento cita", "el programa o registro que corresponde (Registro Único de Víctimas, Plan Integral de Reparaciones y sus programas, opiniones de órganos internacionales) y su avance con cifras y fecha de corte", "las entidades responsables por nivel de gobierno y lo que cada una informó o debe hacer", "lo que pide al despacho y el instrumento que cabe (pedido de información, fiscalización, mesa de trabajo, iniciativa)", "los datos sensibles que trae y cómo tratarlos"]
+    necesita: [ficha, texto, caso, documentos_caso, anexos, identificadores]
+    ficha: derechos_humanos
+    tambien: [fiscalizacion, cumplimiento_recomendaciones, solicitud_ciudadana]
+    prompt: prompts/06 legislativo/analisis/prompt_30_derechos_humanos.md
+  implementacion_normativa:
+    etiqueta: Implementación o reglamentación de una ley
+    categoria: legislativo
+    finalidad: Qué manda una ley, a quién, en qué plazo, y qué se cumplió de lo que manda.
+    establece: ["la ley (número, título, fecha de publicación) y la disposición que manda reglamentar o implementar", "cada obligación con la entidad obligada, el plazo que la ley fija y la fecha en que vence", "lo que la entidad informó o hizo frente a cada obligación (reglamento publicado, en elaboración, sin avance), con su documento y su fecha", "las obligaciones vencidas y las que no tienen plazo", "lo que traba la implementación según el documento (presupuesto, opinión de otra entidad, competencia discutida)", "lo que cabe al despacho para cada obligación pendiente (reiterar, pedir información, invitar al ministro, una iniciativa)"]
+    necesita: [ficha, texto, caso, documentos_caso, inteligencia, identificadores]
+    ficha: implementacion_norma
+    tambien: [respuesta_pedido, cumplimiento_recomendaciones, legislativo]
+    prompt: prompts/06 legislativo/analisis/prompt_31_implementacion_normativa.md
+
+# Los TIPOS DE CASO (2026-11-14, Edison: «todos los que le sirvan al despacho los próximos cinco años»; el diseño, con los
+# datos que lo sostienen, en qillqa docs/plataforma/propuesta-tipos-de-caso.md). Además de la etiqueta, la clave y los
+# campos, cada uno declara:
+#   perfil: el análisis del prompt 26 que lo estudia;
+#   senales: lo que, en el asunto o el texto, lo propone aunque la materia no lo diga (minúsculas sin tildes; la regla
+#     `tipologia.proponer_casos` las pesa como las de los tipos documentales);
+#   cede_a: los tipos con clave que lo reemplazan si el recibido trae su código (un pedido de financiamiento con CUI es el
+#     proyecto de inversión; un pedido de iniciativa con número de proyecto de ley, ese proyecto);
+#   sin_clave: el tipo que lo reemplaza si el recibido NO trae su código (un pedido presupuestal sin CUI es un pedido de
+#     financiamiento; un pedido sobre una ley sin número, un pedido de iniciativa);
+#   sin_clave_si: la sustitución anterior solo si el asunto o el resumen dicen alguna de estas palabras (una donación que
+#     llegó con materia legislativa no es un pedido de ley);
+#   por_codigo: false si su clave NO basta para proponerlo ni para vincular solo (una norma se cita en casi todo: el caso
+#     de una ley nace por sus señales y su clave es la ley de la que trata);
+#   temas: los temas del Observatorio (qhawana/contexto.py `TEMAS`) que un caso de este tipo activa.
+# El orden es el de la lista de la web cuando las cuentas empatan.
+casos:
+  proyecto_inversion:
+    etiqueta: Proyecto de inversión
+    clave: cui
+    perfil: inversion_publica
+    sin_clave: financiamiento
+    sin_clave_si: [financ, presupuest, recursos, inversion, obra, proyecto, transferencia]
+    temas: [inversion]
+    campos:
+      nombre_proyecto: Nombre del proyecto
+      unidad_ejecutora: Unidad ejecutora
+      unidad_formuladora: Unidad formuladora
+      fase: Fase y situación (resumen del MEF)
+      estado_expediente: Estado del expediente técnico
+      monto_inversion: Monto de inversión (según el MEF, costo actualizado o viable)
+      monto_despacho: Monto de inversión (según la relación de la entidad)
+      presupuesto_propuesto: Propuesto para el Presupuesto (año y condición)
+      observaciones: Observaciones (discrepancias con el MEF, pendientes de verificar)
+      pia: PIA del año (según el MEF)
+      pim: PIM del año (según el MEF)
+      devengado: Devengado (del año y acumulado, según el MEF)
+      avance_financiero: Avance financiero (devengado / PIM)
+      avance_fisico: Avance físico
+      plazo_ejecucion: Plazo de ejecución registrado (inicio – fin)
+      modalidad_ejecucion: Modalidad de ejecución
+      beneficiarios: Beneficiarios
+      solicitante: Quién lo pide
+      tipo_pedido: Qué se pide (priorización, asignación, crédito suplementario…)
+      monto_solicitado: Monto solicitado
+      presupuesto_actualizado: ¿Presupuesto actualizado?
+      situacion_invierte: Situación en Invierte.pe (según la consulta del MEF)
+      consulta_mef: Última consulta al MEF
+      problemas: Problemas u observaciones
+      interes_despacho: De interés de la entidad (sí o no)
+      # Los datos del MEF SEPARADOS y con su tipo (2026-11-10, plan de los filtros: punku/mef.py `separados`). Los de
+      # arriba que juntan varias cosas (situacion_invierte, fase, estado_expediente, pia, pim, devengado, avance_*,
+      # plazo_ejecucion) siguen como resumen legible.
+      estado_inversion: Estado (MEF)
+      situacion_viabilidad: Situación (MEF)
+      paralizada: Paralizada (MEF)
+      fase_ciclo: Fase del ciclo de inversión (MEF)
+      expediente_tecnico: Expediente técnico registrado (MEF)
+      fecha_aprobacion_et: Fecha de aprobación del expediente técnico
+      fecha_viabilidad: Fecha de viabilidad
+      nivel_gobierno: Nivel de gobierno
+      sector: Sector
+      funcion: Función
+      programa: Programa
+      marco: Marco (Invierte.pe o SNIP)
+      programacion_multianual: En la programación multianual
+      cartera_priorizada: En la cartera priorizada
+      cierre_registrado: Cierre registrado
+      formato_12b: Seguimiento de la ejecución registrado (formato 12-B)
+      monto_viable: Costo de inversión viable / aprobado (a), fase de formulación y evaluación (MEF)
+      control_concurrente_viable: Costo de control concurrente (b), fase de formulación y evaluación (MEF)
+      costo_total_viable: Costo total de inversión viable / aprobado (a+b), fase de formulación y evaluación (MEF)
+      anio_fiscal: Año fiscal de los montos
+      pia_anio: PIA del año fiscal
+      pim_anio: PIM del año fiscal
+      devengado_anio: Devengado del año fiscal
+      devengado_acumulado: Devengado acumulado
+      avance_financiero_pct: Avance financiero del año (%)
+      avance_fisico_pct: Avance físico (%)
+      fecha_inicio: Inicio de la ejecución
+      fecha_fin: Fin de la ejecución
+      # El catálogo de filtros de la inversión (2026-11-11, Edison: «catálogo maestro de filtros… las opciones deben
+      # proceder de los registros reales»): lo que la consulta del MEF trae lleno (punku/mef.py `separados`).
+      tipo_inversion: Tipo de inversión (MEF)
+      fecha_registro: Fecha de registro en el Banco de Inversiones
+      emergencia: Declarada por decreto de emergencia (MEF)
+      subprograma: Subprograma (grupo funcional)
+      opmi: OPMI
+      uf: Unidad formuladora (UF, según el MEF)
+      uei: Unidad ejecutora de inversiones (UEI, según el MEF)
+      costo_actualizado: Costo de inversión actualizado (a), fase de ejecución (MEF)
+      control_concurrente: Costo de control concurrente (b), fase de ejecución (MEF)
+      costo_controversias: Costo de controversias (c), fase de ejecución (MEF)
+      carta_fianza: Monto de carta fianza (d), fase de ejecución (MEF)
+      costo_total_actualizado: Costo total de la inversión actualizado (a+b+c+d), fase de ejecución (MEF)
+      codigo_snip: Código SNIP (MEF)
+      decreto_emergencia: Decreto de emergencia al que corresponde (MEF)
+      avance_acumulado_pct: Avance financiero acumulado (%) (devengado acumulado / costo total, como el SSI)
+      saldo_acumulado: Saldo por ejecutar acumulado (costo total − devengado acumulado, como el SSI)
+      primer_devengado: Primer devengado (año-mes, MEF)
+      ultimo_devengado: Último devengado (año-mes, MEF)
+      alerta_viabilidad: Alerta de pérdida de vigencia o de viabilidad (MEF)
+      aviso_cierre: Aviso de cierre (MEF)
+      beneficiarios_num: Beneficiarios (número, MEF)
+      formato_08: Registro de la fase de ejecución (formato 8)
+      fecha_ultimo_12b: Última actualización del seguimiento (12-B)
+      convocatoria_seace: Con convocatoria en el SEACE (MEF)
+      contratos_seace: Con contratos en el SEACE (MEF)
+      monto_contratado: Monto contratado (SEACE)
+      contratistas: Contratistas (SEACE)
+      obra_infobras: Con obra en INFOBRAS
+      informes_control: Con informes de control (Contraloría)
+      # Las secciones de la ficha del SSI que faltaban para los filtros (2026-11-12; punku/mef_detalle.py `para_filtros`).
+      objeto_contratacion: Objeto de la contratación (SEACE)
+      obras_por_impuestos: Con convenio de Obras por Impuestos
+      especificas_gasto: Específicas de gasto con devengado
+      unidad_ejecutora_presupuestal: Unidad ejecutora presupuestal
+      fuente_financiamiento: Fuente de financiamiento
+      brecha_indicador: Indicador de brecha
+      brecha_etapa: Etapa de verificación del cierre de brecha
+      foniprel: En convocatorias de FONIPREL
+      foniprel_ganador: Ganador de FONIPREL
+      certificado_anio: Certificado del año fiscal
+      comprometido_anio: Comprometido del año fiscal
+      # Lo que CALCULA Qillqa con los datos del MEF (no son datos oficiales; el rótulo lo dice).
+      saldo_por_devengar: Saldo por devengar del año (calculado por Qillqa)
+      pim_sin_devengado: PIM sin devengado en el año (calculado por Qillqa)
+      costo_sobre_viable: Costo actualizado mayor que el viable (calculado por Qillqa)
+      variacion_costo_pct: Variación del costo frente al viable (%) (calculado por Qillqa)
+    # Cómo se agrupan los campos en la ficha (2026-11-08, Edison: «mejorar visualmente… intuitiva sin ser abrumadora»);
+    # un campo sin grupo va al final, en «Otros datos».
+    # 2026-11-10: los datos del MEF por separado, en tres grupos; el resumen en texto, al final.
+    grupos:
+      # 2026-11-12 (Edison: «no se sabe a qué fase, tiempo, etc. corresponden esos datos; todo está agrupado en Presupuesto…
+      # que muestre a qué fase corresponde cada dato»): los grupos siguen la ficha del SSI, en su orden y con su número, y
+      # cada costo va en la fase en que el MEF lo muestra; lo financiero, por periodo (el año fiscal y lo acumulado).
+      - {etiqueta: "Datos generales (MEF)", campos: [nombre_proyecto, codigo_snip, tipo_inversion, estado_inversion, fase_ciclo, marco, fecha_registro, programacion_multianual, cartera_priorizada]}
+      - {etiqueta: "I. Institucionalidad (MEF)", campos: [nivel_gobierno, sector, opmi, uf, uei, unidad_ejecutora, unidad_formuladora]}
+      - {etiqueta: "II. Fase de formulación y evaluación (MEF)", campos: [situacion_viabilidad, fecha_viabilidad, monto_viable, control_concurrente_viable, costo_total_viable, emergencia, decreto_emergencia, alerta_viabilidad, funcion, programa, subprograma, beneficiarios_num, beneficiarios]}
+      - {etiqueta: "III. Fase de ejecución (MEF)", campos: [expediente_tecnico, fecha_aprobacion_et, formato_08, modalidad_ejecucion, formato_12b, fecha_ultimo_12b, cierre_registrado, fecha_inicio, fecha_fin, avance_fisico_pct, costo_actualizado, control_concurrente, costo_controversias, carta_fianza, costo_total_actualizado]}
+      - {etiqueta: "IV a VII. Brechas, FONIPREL, paralización y control (MEF)", campos: [brecha_indicador, brecha_etapa, aviso_cierre, foniprel, foniprel_ganador, paralizada, informes_control]}
+      - {etiqueta: "Ejecución financiera del año fiscal (MEF)", campos: [anio_fiscal, pia_anio, pim_anio, certificado_anio, comprometido_anio, devengado_anio, avance_financiero_pct, fuente_financiamiento, especificas_gasto, unidad_ejecutora_presupuestal]}
+      - {etiqueta: "Ejecución financiera acumulada (MEF)", campos: [devengado_acumulado, avance_acumulado_pct, saldo_acumulado, primer_devengado, ultimo_devengado]}
+      - {etiqueta: "Contrataciones (MEF: SEACE y Obras por Impuestos)", campos: [convocatoria_seace, contratos_seace, objeto_contratacion, monto_contratado, contratistas, obras_por_impuestos]}
+      - {etiqueta: "INFObras (Contraloría)", campos: [obra_infobras]}
+      - {etiqueta: Indicadores calculados por Qillqa, campos: [saldo_por_devengar, pim_sin_devengado, costo_sobre_viable, variacion_costo_pct]}
+      - {etiqueta: Lo que pide el despacho, campos: [monto_despacho, presupuesto_propuesto, solicitante, tipo_pedido, monto_solicitado, presupuesto_actualizado]}
+      - {etiqueta: Seguimiento, campos: [interes_despacho, observaciones, problemas]}
+      - {etiqueta: Resumen del MEF en texto, campos: [situacion_invierte, fase, estado_expediente, monto_inversion, pia, pim, devengado, avance_financiero, avance_fisico, plazo_ejecucion, consulta_mef]}
+  proyecto_ley:
+    etiqueta: Proyecto de ley
+    clave: pl
+    perfil: legislativo
+    sin_clave: iniciativa_legislativa
+    sin_clave_si: [ley, proyecto de ley, proposicion, mocion, legislativ, norma, articulo, reforma]
+    senales: [proyecto de ley, proposicion legislativa, texto sustitutorio, dictamen]
+    campos:
+      titulo_ley: Título
+      autoria: Autoría
+      materia: Materia
+      articulos: Artículos involucrados
+      comision: Comisión
+      estado_iniciativa: Estado de la iniciativa (según fuente oficial)
+  # Los pedidos de ARTICULADO para la Ley de Presupuesto (2026-11-12, punku/presupuesto.py): una ficha por artículo que una
+  # entidad pide incluir; la clave es el recibido de origen y su orden («REC-2026-00140/2»). La reúne el consolidado
+  # «Artículos para el Presupuesto» y de ella salen el oficio a la Comisión de Presupuesto y la ayuda memoria.
+  articulo_presupuesto:
+    etiqueta: Artículo para el Presupuesto
+    clave: ""
+    perfil: presupuestal
+    temas: [presupuesto]
+    campos:
+      titulo_articulo: Título del artículo propuesto
+      texto_articulo: Texto del artículo propuesto
+      entidad_solicitante: Entidad que lo pide
+      pliego: Pliego que lo ejecutaría
+      monto_pedido: Monto pedido
+      cui_relacionado: CUI relacionado
+      sustento: Sustento
+      anio_fiscal_pedido: Año fiscal de la ley
+      instrumento: Ley (Presupuesto o crédito suplementario)
+      proyecto_ley_presupuesto: Proyecto de ley de presupuesto
+      oficio_origen: Documento que lo pide
+      recibido_origen: Registro del recibido
+      fecha_pedido: Fecha del pedido
+      estado_pedido: Estado del pedido
+      oficio_presupuesto: Oficio de la entidad a la comisión
+      reconocido_por: Reconocido por (prompt, regla o persona)
+    grupos:
+      - {etiqueta: El artículo, campos: [titulo_articulo, texto_articulo, monto_pedido, pliego, cui_relacionado]}
+      - {etiqueta: Quién lo pide, campos: [entidad_solicitante, oficio_origen, recibido_origen, fecha_pedido, sustento]}
+      - {etiqueta: La ley y el trámite, campos: [anio_fiscal_pedido, instrumento, proyecto_ley_presupuesto, estado_pedido, oficio_presupuesto, reconocido_por]}
+  pedido_informacion:
+    etiqueta: Pedido de información
+    clave: pedido
+    perfil: respuesta_pedido
+    campos:
+      solicitado: Qué se pidió
+      entidad_requerida: Entidad requerida
+      fecha_pedido: Fecha del pedido
+      respondido: Qué se respondió
+      pendiente: Qué quedó pendiente
+  actividad_representacion:
+    etiqueta: Actividad de representación
+    clave: actividad
+    perfil: representacion
+    campos:
+      semana: Semana
+      lugar: Lugar
+      fecha_actividad: Fecha
+      problemas: Problemas identificados
+  # La intercesión ante una entidad (un oficio para que la entidad atienda a alguien) es este mismo caso: no se separa.
+  solicitud_ciudadana:
+    etiqueta: Solicitud ciudadana o gestión ante una entidad
+    clave: ""
+    perfil: solicitud_ciudadana
+    senales: [solicito su intervencion, interceda, interceder, oficiar a, gestione ante, donacion, canastas, apoyo economico, ayuda humanitaria, atencion de su pedido]
+    campos:
+      solicitante: Solicitante
+      problema: Problema
+      entidad_competente: Entidad competente
+      pedido: Qué pide al despacho
+      estado_gestion: Estado de la gestión
+  # La denuncia vive aquí (`origen`): no es otro caso, es cómo empezó la fiscalización.
+  fiscalizacion:
+    etiqueta: Fiscalización o denuncia
+    clave: ""
+    perfil: fiscalizacion
+    senales: [solicitud de fiscalizacion, solicito fiscalizacion, fiscalizacion urgente, presuntas irregularidades, denuncia administrativa]
+    campos:
+      hechos: Hechos
+      entidad_fiscalizada: Entidad
+      norma: Norma presuntamente incumplida
+      origen: Cómo empezó (denuncia ciudadana, de oficio, informe de control)
+      instrumento: Instrumento de control usado o por usar
+  # --- los asuntos nuevos (2026-11-14) ------------------------------------------------------------------------------
+  control_politico:
+    etiqueta: Control político
+    clave: ""
+    perfil: fiscalizacion
+    senales: [control politico, interpelacion, mocion de censura, invitar al ministro, citar al ministro, comision investigadora, estacion de preguntas]
+    campos:
+      instrumento: Instrumento (pedido al ministro, invitación, interpelación, censura, comisión investigadora)
+      autoridad: Autoridad o sector controlado
+      materia: Materia
+      fundamento: Fundamento (artículo de la Constitución o del Reglamento del Congreso)
+      plazo_respuesta: Plazo de respuesta
+      estado_instrumento: Estado del instrumento (presentado, admitido, respondido, debatido)
+      resultado: Resultado
+    grupos:
+      - {etiqueta: El control, campos: [instrumento, autoridad, materia, fundamento]}
+      - {etiqueta: El trámite, campos: [plazo_respuesta, estado_instrumento, resultado]}
+  iniciativa_legislativa:
+    etiqueta: Pedido de ley o moción (sin número)
+    clave: ""
+    perfil: legislativo
+    cede_a: [proyecto_ley]
+    senales: [presentar un proyecto de ley, presentacion de un proyecto de ley, presentar una iniciativa, propuesta legislativa, mocion de orden del dia, haga suyo el proyecto, nueva presentacion, desarchivamiento]
+    campos:
+      instrumento_pedido: Qué se pide presentar (proyecto de ley, moción, resolución legislativa)
+      materia: Materia
+      quien_pide: Quién lo pide
+      texto_propuesto: Texto o fórmula que trae
+      antecedentes: Proyectos o normas anteriores
+      decision_despacho: Decisión de la entidad
+      numero_asignado: Número asignado al presentarse
+    grupos:
+      - {etiqueta: Lo que se pide, campos: [instrumento_pedido, materia, quien_pide, texto_propuesto, antecedentes]}
+      - {etiqueta: La decisión, campos: [decision_despacho, numero_asignado]}
+  implementacion_norma:
+    etiqueta: Ley en implementación
+    clave: norma
+    por_codigo: false
+    perfil: implementacion_normativa
+    senales: [reglamentacion de la ley, reglamento de la ley, implementacion de la ley, implementacion efectiva de la ley, cumplimiento de la ley, plazo para reglamentar]
+    campos:
+      titulo_norma: Título de la ley
+      publicacion: Fecha de publicación
+      obligaciones: Obligaciones que manda (entidad y plazo)
+      entidades_obligadas: Entidades obligadas
+      plazo_reglamento: Plazo para reglamentar
+      reglamento: Reglamento (número y fecha, o pendiente)
+      avance: Avance de la implementación
+      trabas: Lo que la traba
+    grupos:
+      - {etiqueta: La ley, campos: [titulo_norma, publicacion, obligaciones, entidades_obligadas]}
+      - {etiqueta: El cumplimiento, campos: [plazo_reglamento, reglamento, avance, trabas]}
+  demanda_laboral:
+    etiqueta: Demanda laboral o gremial
+    clave: ""
+    perfil: demanda_laboral
+    temas: [empleo]
+    senales: [sindicato, federacion de trabajadores, federacion nacional de trabajadores, escala remunerativa, homologacion, nombramiento, servidores cas, trabajadores cas, personal cas, regimen laboral, decreto legislativo 728, cafae, cese laboral, jubilacion, cesantes, decreto ley 20530, estabilidad laboral, derechos laborales]
+    campos:
+      colectivo: Colectivo (gremio, sindicato, trabajadores o pensionistas)
+      numero_afectados: Cuántos son
+      entidad_empleadora: Entidad empleadora o pliego
+      regimen: Régimen laboral o previsional
+      demanda: Qué piden
+      norma_base: Norma que la funda o que se pide cambiar
+      via: Vía (ley, decreto supremo, Ley de Presupuesto, negociación colectiva, judicial)
+      costo_estimado: Costo estimado
+      proyecto_relacionado: Proyecto de ley relacionado
+      estado_demanda: Estado
+    grupos:
+      - {etiqueta: Quiénes y qué piden, campos: [colectivo, numero_afectados, entidad_empleadora, regimen, demanda]}
+      - {etiqueta: Cómo se atiende, campos: [norma_base, via, costo_estimado, proyecto_relacionado, estado_demanda]}
+  servicio_publico:
+    etiqueta: Servicio público
+    clave: ""
+    perfil: servicios_publicos
+    senales: [hospital, centro de salud, puesto de salud, hemodialisis, institucion educativa, plazas docentes, servicio de agua, agua potable, electrificacion, telefonia, internet, transporte publico, qali warma, wasi mikuna, pension 65, programa juntos, cuna mas, vaso de leche]
+    campos:
+      sector: Sector (salud, educación, agua y saneamiento, energía, telecomunicaciones, transporte, programa social)
+      servicio: Servicio o programa
+      establecimiento: Establecimiento o sistema (con su código si consta)
+      poblacion: Población atendida o afectada
+      brecha: Brecha o problema
+      entidad_competente: Entidad competente (nivel de gobierno)
+      pedido: Qué se pide
+      cui_relacionado: CUI relacionado
+    grupos:
+      - {etiqueta: El servicio, campos: [sector, servicio, establecimiento, poblacion]}
+      - {etiqueta: El problema y quién lo atiende, campos: [brecha, entidad_competente, pedido, cui_relacionado]}
+  emergencia:
+    etiqueta: Emergencia o desastre
+    clave: ""
+    perfil: emergencia
+    senales: [emergencia, damnificados, huaico, inundacion, sismo, helada, friaje, incendio forestal, lluvias intensas, deslizamiento, sequia, estado de emergencia]
+    campos:
+      evento: Evento (lluvia, huaico, helada, incendio…)
+      fecha_evento: Fecha o periodo
+      afectados: Población afectada o damnificada (con su corte)
+      danos: Daños (viviendas, servicios, cultivos, vías)
+      ayuda_pedida: Ayuda pedida
+      ayuda_entregada: Ayuda entregada
+      declaratoria: Declaratoria de emergencia (norma y vigencia)
+      entidades: Entidades que actúan
+      comunidad: Comunidad campesina o nativa afectada
+    grupos:
+      - {etiqueta: El evento, campos: [evento, fecha_evento, comunidad, afectados, danos]}
+      - {etiqueta: La respuesta, campos: [declaratoria, entidades, ayuda_pedida, ayuda_entregada]}
+  conflicto_social:
+    etiqueta: Conflicto social
+    clave: ""
+    perfil: conflicto_social
+    senales: [conflicto social, conflicto socioambiental, paro indefinido, paro regional, huelga indefinida, bloqueo de vias, toma de local, mesa de dialogo, consulta previa, contaminacion, pasivos ambientales, cabecera de cuenca]
+    campos:
+      tipo_conflicto: Tipo (socioambiental, laboral, por demarcación, por servicios, por gestión)
+      actores: Actores y su papel
+      demandas: Demandas
+      fase: Fase (temprana, escalamiento, crisis, diálogo, desescalamiento)
+      espacio_dialogo: Espacio de diálogo (mesa, acta, compromisos)
+      defensoria: Registro de la Defensoría del Pueblo
+      comunidad: Comunidad campesina o nativa involucrada
+      riesgos: Riesgos y hechos de violencia
+    grupos:
+      - {etiqueta: El conflicto, campos: [tipo_conflicto, comunidad, actores, demandas]}
+      - {etiqueta: Su estado, campos: [fase, espacio_dialogo, defensoria, riesgos]}
+  demarcacion_territorial:
+    etiqueta: Demarcación territorial
+    clave: ""
+    perfil: demarcacion_territorial
+    senales: [demarcacion territorial, creacion del distrito, creacion de distrito, distritalizacion, categorizacion, recategorizacion, limites territoriales, saneamiento y organizacion territorial, estudio de diagnostico y zonificacion, controversia limitrofe]
+    campos:
+      ambito: Ámbito (centro poblado, distrito o provincia)
+      accion: Acción (creación, categorización, delimitación, traslado de capital)
+      circunscripcion_actual: Circunscripción a la que pertenece hoy
+      etapa: Etapa (diagnóstico y zonificación, saneamiento, expediente, informe de la PCM, proyecto de ley)
+      requisitos: Requisitos cumplidos y pendientes
+      proyecto_relacionado: Proyecto de ley relacionado
+      comunidad: Comunidad campesina o nativa involucrada
+    grupos:
+      - {etiqueta: El pedido, campos: [ambito, accion, circunscripcion_actual, comunidad]}
+      - {etiqueta: El procedimiento, campos: [etapa, requisitos, proyecto_relacionado]}
+  derechos_humanos:
+    etiqueta: Derechos humanos y reparaciones
+    clave: ""
+    perfil: derechos_humanos
+    senales: [derechos humanos, reparaciones, plan integral de reparaciones, registro unico de victimas, cman, consejo de reparaciones, victimas de la violencia, desaparecidos, detencion arbitraria, victimas de las protestas, victimas de la protesta, memoria historica]
+    campos:
+      colectivo: Personas o colectivo afectado (por su condición)
+      derecho: Derecho invocado
+      obligacion: Obligación del Estado y su fuente
+      programa: Programa o registro (RUV, Plan Integral de Reparaciones, pronunciamiento internacional)
+      avance: Avance (cifras y corte)
+      entidades: Entidades responsables
+    grupos:
+      - {etiqueta: El derecho, campos: [colectivo, derecho, obligacion]}
+      - {etiqueta: Su atención, campos: [programa, avance, entidades]}
+  financiamiento:
+    etiqueta: Financiamiento sin proyecto registrado
+    clave: ""
+    perfil: presupuestal
+    cede_a: [proyecto_inversion]
+    temas: [presupuesto, inversion]
+    senales: [intermediacion de financiamiento, interceder para el financiamiento, gestion de financiamiento, canalizacion de presupuesto, transferencia financiera, convenio de financiamiento, idea de proyecto]
+    campos:
+      solicitante: Quién lo pide
+      destino: Para qué (obra, equipamiento, actividad, plazas)
+      monto_pedido: Monto pedido
+      mecanismo: Mecanismo (transferencia de partidas, convenio, Ley de Presupuesto, crédito suplementario)
+      entidad_financiadora: Entidad que financiaría
+      fase: Fase (idea, perfil por formular, con ficha técnica)
+      estado_gestion: Estado de la gestión
+    grupos:
+      - {etiqueta: Lo que se pide, campos: [solicitante, destino, monto_pedido, fase]}
+      - {etiqueta: Cómo se financiaría, campos: [mecanismo, entidad_financiadora, estado_gestion]}
+  general:
+    etiqueta: Caso
+    clave: ""
+    campos: {}

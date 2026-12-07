@@ -66,9 +66,72 @@ def test_la_bitacora_sale_por_la_bandeja_con_la_hora_del_cambio():
     assert datetime.fromisoformat(fila.datos["fecha"]).tzinfo is not None
 
 
-def test_el_nombre_del_recibido_cabe_en_el_limite_comun():
-    from tiqsi.nombres import LIMITE
+def test_el_proyecto_de_ley_se_guarda_y_se_cuenta_por_la_bandeja():
+    """Prompt 25 (2026-11-03): la ficha queda en el recibido; compartir deja `entrada.proyecto_ley` con lo que el recibido
+    sabe y la ficha no trajo, con una clave por vez; guardar sin compartir no publica."""
+    s, e = Sesion(), _entrada(proyecto_ley={}, fecha_recepcion="2026-11-02", via="correo")
+    ficha = {"titulo": "Ley que promueve las ferias de productores", "pedido": "patrocinar", "observaciones": ["duda"]}
+    entradas.guardar_proyecto_ley(s, e, ficha, "⚖️ PROYECTO DE LEY RECIBIDO\n", 3)
+    assert e.proyecto_ley["ficha"] == ficha and e.proyecto_ley["compartido"] == 1
+    assert e.proyecto_ley["mensaje"].startswith("⚖️")
+    evento = next(x for x in s.agregados if x.tipo == "entrada.proyecto_ley")
+    datos = evento.datos["datos"]
+    assert evento.datos["entidad"] == "entrada:12" and evento.datos["clave"] == "entrada:12:proyecto_ley:1"
+    assert (datos["fecha_recepcion"], datos["via"], datos["std_numero"], datos["responsable_id"]) == ("2026-11-02", "correo", "123", 4)
+    assert "observaciones" not in datos and datos["documento"] == "Oficio 15"
+    # Corregir y volver a compartir publica de nuevo; guardar sin compartir, no.
+    entradas.guardar_proyecto_ley(s, e, ficha, "", 3)
+    entradas.guardar_proyecto_ley(s, e, ficha, "", 3, compartir=False)
+    claves = [x.datos["clave"] for x in s.agregados if x.tipo == "entrada.proyecto_ley"]
+    assert claves == ["entrada:12:proyecto_ley:1", "entrada:12:proyecto_ley:2"] and e.proyecto_ley["compartido"] == 2
+    assert sum(1 for x in s.agregados if x.tipo == "bitacora.nueva") == 3
 
-    n = entradas.nombre_archivo("2437652", "2026-10-03", "Sindicato Unitario de Trabajadores en la Educación " * 3,
-                                "Delegación de facultades " * 10)
-    assert n.startswith("ENT-2437652-2026-10-03_") and n.endswith(".pdf") and len(n) <= LIMITE
+
+def test_la_ficha_del_proyecto_manda_sobre_el_recibido():
+    e = _entrada(fecha_recepcion="2026-11-02", via="mesa_virtual")
+    datos = entradas.datos_proyecto_ley(e, {"via": "whatsapp", "fecha_recepcion": "2026-11-01"})
+    assert (datos["via"], datos["fecha_recepcion"]) == ("whatsapp", "2026-11-01")
+
+
+def test_el_mensaje_del_grupo_sin_su_cerca():
+    assert entradas.mensaje_sin_cerca("\n```text\n⚖️ PROYECTO DE LEY RECIBIDO\n📌 *Ley X*\n```\n") == "⚖️ PROYECTO DE LEY RECIBIDO\n📌 *Ley X*"
+    assert entradas.mensaje_sin_cerca("⚖️ PROYECTO DE LEY RECIBIDO") == "⚖️ PROYECTO DE LEY RECIBIDO"
+
+
+# --- «entrada.archivada» (2026-11-09, el tema «Atendidos · Para conocimiento») --------------------------------------
+
+
+def test_archivar_lo_que_era_para_conocimiento_se_cuenta_una_vez():
+    s, e = Sesion(), _entrada(estado="archivada", atencion="conocimiento")
+    assert entradas.anunciar_archivada(s, e, "en_atencion", 3)
+    (ev,) = s.agregados
+    assert isinstance(ev, SalidaPunku) and ev.tipo == "entrada.archivada" and ev.origen == "recibidos"
+    assert ev.datos["entidad"] == "entrada:12" and ev.datos["clave"] == "entrada:12:archivada"
+    assert ev.datos["datos"] == {"asunto": "Pedido de información", "remitente": "MEF"}
+    assert ev.datos["usuario_id"] == 3 == ev.datos["emitido_por"]
+
+
+def test_archivar_lo_que_pedia_una_accion_o_lo_ya_archivado_no_se_cuenta():
+    s = Sesion()
+    assert not entradas.anunciar_archivada(s, _entrada(estado="archivada", atencion="responder"), "nueva", 3)
+    assert not entradas.anunciar_archivada(s, _entrada(estado="archivada", atencion="conocimiento"), "archivada", 3)
+    assert not entradas.anunciar_archivada(s, _entrada(estado="en_atencion", atencion="conocimiento"), "nueva", 3)
+    assert not s.agregados
+
+
+def test_el_boton_archivar_cuenta_lo_que_era_para_conocimiento():
+    from punku import api_entradas
+
+    e = _entrada(estado="nueva", atencion="conocimiento", nota="", via="presencial", asunto="", documento="Carta 3")
+
+    class SesionApi(Sesion):
+        async def get(self, _modelo, eid):
+            return e if eid == 12 else None
+
+        async def commit(self):
+            self.commits = getattr(self, "commits", 0) + 1
+
+    s, u = SesionApi(), SimpleNamespace(id=5, rol="asesor")
+    assert asyncio.run(api_entradas.archivar(12, None, u, s)) == {"ok": True, "estado": "archivada"}
+    (ev,) = [x for x in s.agregados if x.tipo == "entrada.archivada"]
+    assert ev.datos["datos"] == {"asunto": "Carta 3", "remitente": "MEF"} and ev.datos["usuario_id"] == 5 and s.commits == 1

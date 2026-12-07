@@ -174,14 +174,18 @@ def _fecha(iso: str) -> str:
 
 
 def _peso(n: int) -> str:
-    return f"{n / (1024 * 1024):.1f} MB" if n >= 1024 * 1024 else f"{max(1, round(n / 1024))} KB"
+    """Un solo formateador de pesos en todo Punku (2026-11-30, `punku/almacenamiento.py`): el cargo, la ficha y el
+    resumen de almacenamiento dicen el tamaño con el mismo texto."""
+    from punku.almacenamiento import peso
+
+    return peso(n)
 
 
 def cargo(v: dict, enlace: str = "") -> bytes:
     """El cargo a partir de la vista pública del trámite (mesa_virtual.vista_publica)."""
     lz = Lienzo()
     lz.parrafo(v.get("receptor", ""), 10, "F2", 0.35)
-    lz.titulo("Cargo de recepción — Mesa de partes virtual", 15)
+    lz.titulo("Cargo de recepción de la mesa de partes virtual", 15)
     lz.linea(1.2, 0.3)
     lz.par("Expediente", v["expediente"], 11, fuente_valor="F2")
     lz.par("Código de seguimiento", v["codigo"], 11, fuente_valor="F3")

@@ -7,6 +7,7 @@
  * `<Pieza>` donde se usan.
  */
 import { servicio } from '@qillqa/tiqsi'
+import type { CambioAgenda } from './modelo'
 
 // --- puro ----------------------------------------------------------------------------------------------------------
 
@@ -82,8 +83,22 @@ export async function registrarPegado(datos: {
 /** ¿Se puede proponer un evento en la Agenda (Tareas y Agenda está, y encendido)? */
 export const hayAgenda = (): boolean => Boolean(servicio('agenda.proponer_evento')) && moduloActivo('tareas')
 
-/** Propone en la Agenda el evento que anuncia un recibido (o vincula el que ya existe). */
-export async function proponerEvento(ev: Record<string, unknown> | null, existente: number | null, destino: string): Promise<void> {
+/**
+ * Propone en la Agenda el evento que anuncia un recibido (o vincula el que ya existe). Si el documento cambia una
+ * actividad que ya está (2026-11-11: la reprograma, la suspende, la cancela, le cambia el lugar o los temas), la
+ * actualiza en vez de crear otra («agenda.aplicar_cambio»); si hay que elegir, `eleccion` es la `clave` elegida.
+ */
+export async function proponerEvento(ev: Record<string, unknown> | null, existente: number | null, destino: string,
+  cambio?: CambioAgenda | null, eleccion?: string | null): Promise<void> {
+  const aplicar = servicio<(a: Record<string, unknown>, d: string, e: string | null) => Promise<{ accion: string }>>('agenda.aplicar_cambio')
+  if (cambio?.accion === 'sin_actividad') return
+  if (cambio && aplicar && ['actualizar', 'nada', 'elegir'].includes(cambio.accion)) {
+    if (cambio.accion === 'elegir' && !eleccion) throw new Error('Elija qué actividad de la Agenda actualiza este documento.')
+    const r = await aplicar(cambio.actividad, destino, cambio.accion === 'elegir' ? eleccion ?? null : null)
+    if (r.accion === 'elegir') throw new Error('Ahora hay más de una actividad que puede ser esta: vuelva a pegar el resultado y elija.')
+    if (r.accion !== 'crear') return
+    existente = null   // ya no está: se agenda como nueva, por confirmar
+  }
   if (existente) await servicio<(id: number, d: string) => Promise<void>>('agenda.vincular_evento')?.(existente, destino)
   else if (ev) await servicio<(e: Record<string, unknown>, d: string) => Promise<void>>('agenda.proponer_evento')?.(ev, destino)
 }

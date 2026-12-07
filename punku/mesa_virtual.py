@@ -510,16 +510,11 @@ def tramite_de_acceso(ficha: str) -> int | None:
 # --- carpetas ---------------------------------------------------------------------------------------
 
 
-def raiz_mesa() -> Path:
-    """`<archivo documental>/recibidos/entradas/mesa-virtual/`, junto a los PDF de Recibidos."""
-    from punku.entradas import raiz_entradas
-
-    return raiz_entradas() / "mesa-virtual"
-
-
 def carpeta_recepcion() -> Path:
     """Donde se reciben los archivos mientras se validan (se limpia sola: nada vive aquí > 1 h)."""
-    c = raiz_mesa() / ".recepcion"
+    from punku.entradas import raiz_recibidos
+
+    c = raiz_recibidos() / ".recepcion"
     c.mkdir(parents=True, exist_ok=True)
     limite = time.time() - 3600
     for p in c.iterdir():
@@ -531,8 +526,13 @@ def carpeta_recepcion() -> Path:
     return c
 
 
-def carpeta_tramite(expediente: str, recibido: date) -> Path:
-    c = raiz_mesa() / recibido.isoformat()[:7] / re.sub(r"[^A-Z0-9\-]", "", expediente)
+def carpeta_tramite(expediente: str, recibido: date | None = None) -> Path:
+    """La carpeta del trámite: la de su recibido según la convención (`recibidos/AAAA/MM/MPV-AAAA-NNNNN/`, punku/archivo.py;
+    el mes, el de `recibido`).
+    Los archivos llegan con su nombre de paso (`nombre_en_disco`) y `archivo.ordenar` les da el suyo tras el commit."""
+    from punku import archivo as arch
+
+    c = arch.raiz() / arch.carpeta_de(re.sub(r"[^A-Z0-9\-]", "", expediente), *([recibido] if recibido else []))
     c.mkdir(parents=True, exist_ok=True)
     return c
 
@@ -763,7 +763,13 @@ def movimiento(sesion, tramite, accion: str, nota: str = "", publico: bool = Tru
 def datos_evento(tramite, entrada) -> dict:
     return {"asunto": entrada.asunto or "", "remitente": entrada.remitente or "", "clase": entrada.clase,
             "atencion": entrada.atencion, "plazo": entrada.plazo or "", "responsable_id": entrada.responsable_id,
-            "std_numero": "", "via": "mesa_virtual", "expediente": tramite.expediente}
+            "std_numero": "", "via": "mesa_virtual", "expediente": tramite.expediente, "tema_chat": tema_chat_de(entrada)}
+
+
+def tema_chat_de(entrada) -> str:
+    from punku.entradas import tema_chat_de as tema
+
+    return tema(entrada)
 
 
 async def archivos_de(sesion, tramite_id: int) -> list:

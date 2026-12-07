@@ -91,7 +91,7 @@ export default function AdminMesaVirtual() {
 
       <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.75 }}>
         <TextField size="small" label="Nombre en el cargo" value={c.nombre} placeholder={c.receptor} onChange={(e) => poner({ nombre: e.target.value })}
-          helperText="Vacío: el nombre del despacho de la configuración del sistema." />
+          helperText="Vacío: el nombre de la entidad de la configuración del sistema." />
         <TextField size="small" label="Presentación (breve)" multiline minRows={2} value={c.presentacion} onChange={(e) => poner({ presentacion: e.target.value })} inputProps={{ maxLength: 600 }} />
 
         <Box>
@@ -119,7 +119,7 @@ export default function AdminMesaVirtual() {
         </Box>
 
         <Box>
-          <Typography variant="subtitle2" sx={{ mb: 0.75 }}>Días no hábiles del despacho</Typography>
+          <Typography variant="subtitle2" sx={{ mb: 0.75 }}>Días no hábiles de la entidad</Typography>
           <Box sx={{ display: 'flex', gap: 0.75, flexWrap: 'wrap', alignItems: 'center' }}>
             {c.no_habiles.map((d) => <Chip key={d} label={fechaHora(d)} onDelete={() => poner({ no_habiles: c.no_habiles.filter((x) => x !== d) })} size="small" />)}
             <TextField size="small" type="date" value={nuevoDia} onChange={(e) => setNuevoDia(e.target.value)} sx={{ width: 160 }} inputProps={{ 'aria-label': 'Día no hábil' }} />

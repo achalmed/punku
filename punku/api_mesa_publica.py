@@ -41,6 +41,7 @@ from tiqsi.web import enviar_archivo
 
 from punku.modelos import Entrada
 from punku.modelos import MesaArchivo, MesaTramite
+from punku import archivo as arch
 from punku import cargo_pdf
 from punku import entradas as svc_entradas
 from punku import mesa_virtual as mv
@@ -307,6 +308,15 @@ async def _registrar(sesion: AsyncSession, cfg: dict, remitente: dict, documento
             clase = mv.clase_de_tipo(documento["tipo_documento"])
             atencion = svc_entradas.atencion_sugerida(" ".join((documento["asunto"], documento["comentario"], texto[:6000])), clase)
             fecha = presentado.isoformat()
+            plazo = svc_entradas.plazo_sugerido(atencion, fecha)
+            # Respuesta a un pedido de información de la entidad (2026-10-27): una entidad también responde por la mesa.
+            pedido, senal = ("", "")
+            if await svc_entradas.pedidos_automaticos(sesion):
+                pedido, senal = svc_entradas.pedido_de(
+                    "\n".join(x for x in (documento["referencia"], documento["asunto"], documento["comentario"], texto[:6000]) if x),
+                    clase, via="mesa_virtual")
+                if pedido:
+                    atencion, plazo = "conocimiento", ""
             sha = principal.sha256
             if (await sesion.execute(select(Entrada.id).where(Entrada.sha256 == sha))).first() is not None:
                 sha = hashlib.sha256(f"{principal.sha256}:{expediente}".encode()).hexdigest()  # mismo PDF ya registrado
@@ -320,7 +330,8 @@ async def _registrar(sesion: AsyncSession, cfg: dict, remitente: dict, documento
                 remitente_cargo=(f"{remitente['representante']}" + (f", {remitente['cargo']}" if remitente["cargo"] else ""))[:300],
                 remitente_institucion_id=inst_id, fecha_recepcion=fecha, asunto=documento["asunto"],
                 referencia=documento["referencia"], resumen=(documento["comentario"] or svc_entradas.resumen_breve(texto, documento["asunto"]))[:2000],
-                atencion=atencion, plazo=svc_entradas.plazo_sugerido(atencion, fecha), estado="nueva",
+                atencion=atencion, plazo=plazo, estado="nueva", pedido=pedido, pedido_senal=senal,
+                origen_campos={"pedido": "documento"} if pedido else {},
                 nota=f"Mesa de partes virtual: expediente {expediente}" + (f" · contacto: {contacto}" if contacto else ""),
                 creado_por=None,
             )
@@ -335,6 +346,8 @@ async def _registrar(sesion: AsyncSession, cfg: dict, remitente: dict, documento
             mv.auditar(sesion, ip, "envio", f"{expediente} · {len(recibidos)} archivo(s) · {sum(r.bytes for r in recibidos)} bytes", tramite.id, nav)
             punku_eventos.emitir(sesion, "entrada.registrada", f"entrada:{e.id}", mv.datos_evento(tramite, e))
             await sesion.commit()
+            await arch.ordenar_y_guardar(sesion, e)
+            arch.ocr_despues(e.id)
             if doc is not None:   # el grafo es de Qillqa: «relaciones.v1», después del commit
                 await puertos.registrar_relaciones([{"origen": f"entrada:{e.id}", "destino": f"doc:{doc['id']}", "tipo": "responde",
                                                      "contexto": "referencia", "fuente": "auto", "texto": documento["referencia"][:300]}])
@@ -504,3 +517,5 @@ async def _registrar_subsanacion(sesion: AsyncSession, cfg: dict, t: MesaTramite
                                             {**mv.datos_evento(t, e), "fuera_de_plazo": "sí" if tarde else ""},
                                             clave=f"entrada:{e.id}:subsanada:{n}")
     await sesion.commit()
+    if e is not None:
+        await arch.ordenar_y_guardar(sesion, e)

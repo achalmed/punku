@@ -11,7 +11,8 @@ readme = "README.md"
 license = "AGPL-3.0-only"
 requires-python = ">=3.11"
 dependencies = ["tiqsi", "fastapi>=0.110", "pydantic-settings>=2", "PyJWT>=2.8", "python-multipart>=0.0.9",
-                "sqlalchemy[asyncio]>=2", "asyncpg>=0.29", "Pillow>=10", "python-multipart>=0.0.9"]
+                "sqlalchemy[asyncio]>=2", "asyncpg>=0.29", "Pillow>=10", "PyYAML>=6", "openpyxl>=3.1",
+                "pymupdf>=1.24"]
 
 [project.optional-dependencies]
 sola = ["uvicorn[standard]>=0.30"]
@@ -19,3 +20,6 @@ pruebas = ["pytest>=8", "httpx>=0.27"]
 
 [tool.setuptools]
 packages = ["punku"]
+
+[tool.setuptools.package-data]
+punku = ["*.yml", "certificados/*.pem"]

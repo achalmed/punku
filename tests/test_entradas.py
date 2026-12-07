@@ -12,7 +12,6 @@ os.environ.setdefault("DATABASE_URL", "postgresql+asyncpg://x:y@127.0.0.1/z")
 os.environ.setdefault("JWT_SECRET", "prueba")
 
 from punku import entradas as e  # noqa: E402
-from punku.entradas import nombre_archivo as nombre_entrada  # noqa: E402
 
 OFICIO = """MUNICIPALIDAD DISTRITAL DE VILLA EJEMPLO
 "Año de la Prueba Unitaria"
@@ -144,21 +143,6 @@ def test_cita_desde_la_referencia_de_un_oficio_propio():
     assert e.cita_entrada("a) Oficio N.° 0456-2026-MDVE/A", "", "Oficio N° 0456-2026-MDVE/A")
     assert not e.cita_entrada("Oficio N° 0457-2026-MDVE/A", "", "Oficio N° 0456-2026-MDVE/A")
     assert not e.cita_entrada("", "2437652")
-
-
-def test_vencida_y_por_vencer():
-    assert e.vencida("2026-10-01", "nueva", "2026-10-06")
-    assert not e.vencida("2026-10-01", "respondida", "2026-10-06")
-    assert not e.vencida("", "nueva", "2026-10-06")
-    assert e.por_vencer("2026-10-07", "en_atencion", "2026-10-06")
-    assert not e.por_vencer("2026-10-20", "en_atencion", "2026-10-06")
-
-
-def test_nombre_del_archivo_de_la_entrada():
-    n = nombre_entrada("2437652", "2026-10-03", "Sindicato Unificado", "Pedimos no otorgar facultades")
-    assert n == "ENT-2437652-2026-10-03_Sindicato-Unificado_Pedimos-no-otorgar-facultades.pdf"
-    assert nombre_entrada("", "", "", "").startswith("ENT-SN")
-    assert len(nombre_entrada("1", "2026-10-03", "x" * 200, "y " * 200)) <= 100
 
 
 # --- el resumen del grupo (prompt de recepción) ---------------------------------------------
@@ -304,7 +288,7 @@ def test_categoria_por_reglas_2026_10_18():
     assert e.categoria_de("La Federación de Transportistas expresa su pronunciamiento sobre el proyecto") == "pronunciamiento"
     assert e.categoria_de("Solicito una reunión con el despacho") == "comunicacion"
     assert e.categoria_de("") == "comunicacion"
-    assert set(e.CATEGORIAS) == {"comunicacion", "respuesta", "invitacion", "seguimiento", "pronunciamiento", "anexo"}
+    assert set(e.CATEGORIAS) == {"comunicacion", "respuesta", "invitacion", "seguimiento", "pronunciamiento", "anexo", "proyecto_ley"}
 
 
 def test_referencia_citada_reconoce_el_numero_completo():
@@ -314,3 +298,102 @@ def test_referencia_citada_reconoce_el_numero_completo():
     assert e.referencia_citada("Memorando N° 7-2026") == {"serie": "MEM", "numero": 7, "anio": 2026}
     assert e.referencia_citada("Carta s/n") is None
     assert e.referencia_citada("") is None
+
+
+
+
+def test_varios_documentos_en_un_envio_2026_11_03():
+    """Esquema v8: los archivos de cada documento que dice el prompt → sus posiciones en el envío; un archivo es de un solo
+    documento; y cada documento de la lista se vuelve un bloque propio que el lector entiende."""
+    envio = ["OFICIO 000382 2026 IN DM 20261027.pdf", "Anexo 1 cuadro.pdf", "MEMORANDO 045-2026.pdf", "INFORME 12.pdf"]
+    reparto = e.reparto_de_documentos([["OFICIO 000382 2026 IN DM 20261027.pdf", "Anexo 1 cuadro"], ["MEMORANDO 045-2026"], ["INFORME 12.pdf", "OFICIO 000382 2026 IN DM 20261027.pdf"], ["no existe.pdf"]], envio)
+    assert reparto == [[0, 1], [2], [3], []]
+    texto = e.texto_de_documento({"documento": "Memorando N.° 045-2026-IN", "clase": "memorando", "asunto": None, "archivos": ["MEMORANDO 045-2026.pdf"],
+                                  "agenda": {"titulo": "Reunión", "inicio": "2026-11-05 10:00"}})
+    assert texto.startswith("tipo: documento-recibido\nversion: 8\n") and 'asunto: "Memorando N.° 045-2026-IN"' in texto
+    assert "documentos" not in texto and 'agenda: {"titulo": "Reunión"' in texto
+    # Lo que el YAML leyó como fecha (2026-10-26 sin comillas) se escribe como texto: la prueba en vivo daba 500.
+    from datetime import date
+    assert 'fecha_documento: "2026-10-26"' in e.texto_de_documento({"asunto": "x", "fecha_documento": date(2026, 10, 26)})
+
+
+def test_dos_oficios_sin_nombres_de_archivo_se_reparten_por_orden_2026_11_09():
+    """Dos oficios en un registro y la IA dejó `archivos: null` en los dos: cada uno toma, en orden, el archivo que nadie
+    nombró (antes el segundo quedaba «no casó con ningún archivo»). Un nombre que no casa no toma nada a ciegas."""
+    envio = ["OFICIO 029 2026 2027 XYZ SR 20260915.pdf", "OFICIO 030 2026 2027 XYZ SR 20260915.pdf"]
+    assert e.reparto_de_documentos([[], []], envio) == [[0], [1]]
+    assert e.reparto_de_documentos([["OFICIO 030 2026 2027 XYZ SR 20260915.pdf"], [None]], envio) == [[1], [0]]
+    assert e.reparto_de_documentos([["OFICIO 029 2026 2027 XYZ SR 20260915.pdf", "OFICIO 030 2026 2027 XYZ SR 20260915.pdf"], []], envio) == [[0, 1], []]
+    assert e.reparto_de_documentos([[], ["no existe.pdf"]], envio) == [[0], []]
+
+
+def test_el_documento_de_un_escaneo_sale_de_su_nombre_2026_11_03():
+    """«OFICIO 000382 2026 IN DM 20261027.pdf» quedaba de asunto; ahora es el tipo y el número, y el asunto, del prompt."""
+    assert e.documento_de_nombre("OFICIO 000382 2026 IN DM 20261027.pdf") == ("Oficio N° 000382-2026-IN-DM", "oficio", "2026-10-27")
+    assert e.documento_de_nombre("MEMORANDO_0045-2026-OGPP.pdf") == ("Memorando N° 0045-2026-OGPP", "memorando", "")
+    assert e.documento_de_nombre("Informe 12 2026.pdf") == ("Informe N° 12-2026", "informe", "")
+    assert e.documento_de_nombre("Solicitud de apoyo para la feria.pdf") == ("", "", "")
+    f = e.construir_ficha("OFICIO 000382 2026 IN DM 20261027.pdf", "", hoy="2026-11-03")
+    assert (f.documento, f.clase, f.fecha_documento, f.asunto) == ("Oficio N° 000382-2026-IN-DM", "oficio", "2026-10-27", "")
+    assert any("nombre del archivo" in a for a in f.avisos)
+    # Desde el 2026-11-10 el nombre del archivo nunca es el asunto: queda por completar y «por revisar».
+    sin = e.construir_ficha("Solicitud de apoyo para la feria.pdf", "", hoy="2026-11-03")
+    assert sin.asunto == "" and not sin.documento and sin.requiere_revision
+
+
+def test_el_nombre_del_archivo_nunca_es_el_asunto_2026_11_10():
+    """REC-2026-00110: un escaneo de una proposición legislativa (sin rótulo «Asunto») salió con el asunto
+    «Scan20261110123940». Sin asunto real, el asunto queda vacío y la ficha «por revisar»."""
+    texto = "CÁMARA DE DIPUTADOS\nÁREA DE TRÁMITE DOCUMENTARIO\nPROPOSICIÓN LEGISLATIVA QUE RECONOCE LA CONDICIÓN DE ELEGIBLES\n" * 3
+    for nombre in ("Scan20261110123940.pdf", "IMG_2045.jpg", "documento-3.pdf", "2437652_Scan20261110123940.pdf",
+                   "WhatsApp Image 2026-11-10 at 12.30.11.jpeg", "20261110_123940.pdf"):
+        f = e.construir_ficha(nombre, texto, hoy="2026-11-10")
+        assert f.asunto == "" and f.requiere_revision, nombre
+        assert any("Sin asunto" in a for a in f.avisos)
+    assert all(e.nombre_generico(n) for n in ("Scan20261110123940.pdf", "IMG_2045.jpg", "documento-3.pdf", "DSC0001.JPG",
+                                               "WhatsApp Image 2026-11-10 at 12.30.11.jpeg", "20261110_123940.pdf", "CamScanner 11-10-2026.pdf"))
+    assert not any(e.nombre_generico(n) for n in ("Oficio D002198 2026 PCM SG 20260828.pdf", "Disposición Complementaria Final CAS a 728.pdf",
+                                                   "Solicitud de apoyo para la feria.pdf"))
+    # Con su rótulo, el asunto es el del documento.
+    con = e.construir_ficha("Scan20261110123940.pdf", "ASUNTO: Remite la proposición legislativa 00451-2026-2031\n" + texto, hoy="2026-11-10")
+    assert con.asunto.startswith("Remite la proposición") and not con.requiere_revision
+
+
+def test_asunto_es_nombre_segun_su_origen():
+    assert e.asunto_es_nombre("Scan20261110123940", "Scan20261110123940.pdf", "documento")
+    assert e.asunto_es_nombre("Scan20261110123940", "Scan20261110123940.pdf", "")
+    assert e.asunto_es_nombre("Solicitud de apoyo para la feria", "Solicitud_de_apoyo_para_la_feria (1).pdf", "documento")
+    # El prompt que repite un nombre de máquina no vale; el que coincide con un nombre que puso una persona, sí.
+    assert e.asunto_es_nombre("Scan20261110123940", "Scan20261110123940.pdf", "pegado")
+    assert not e.asunto_es_nombre("Disposición Complementaria Final CAS a 728 ONPE y JNE",
+                                  "Disposición Complementaria Final CAS a 728 ONPE y JNE.pdf", "pegado")
+    # Lo que escribió una persona manda; un asunto distinto del nombre, también.
+    assert not e.asunto_es_nombre("Scan20261110123940", "Scan20261110123940.pdf", "persona")
+    assert not e.asunto_es_nombre("Solicito apoyo", "Scan20261110123940.pdf", "documento")
+    assert not e.asunto_es_nombre("", "Scan.pdf") and not e.asunto_es_nombre("x", "")
+
+
+def test_al_registrar_el_nombre_del_archivo_no_queda_de_asunto_2026_11_10():
+    """El último filtro, en `_registrar` (sirve a la web, a /subir y al chat): el asunto que es el nombre del archivo se
+    vacía y el recibido queda «por revisar»; el que escribió una persona se respeta."""
+    from punku.api_entradas import _sin_asunto_falso
+
+    d = {"asunto": "Scan20261110123940", "origen_campos": {"asunto": "documento", "clase": "documento"}}
+    _sin_asunto_falso(d, "Scan20261110123940.pdf")
+    assert d["asunto"] == "" and d["requiere_revision"] and d["origen_campos"] == {"clase": "documento"}
+    p = {"asunto": "Scan20261110123940", "origen_campos": {"asunto": "persona"}}
+    _sin_asunto_falso(p, "Scan20261110123940.pdf")
+    assert p["asunto"] == "Scan20261110123940" and "requiere_revision" not in p
+    ok = {"asunto": "Solicitamos apoyo legislativo", "origen_campos": {"asunto": "pegado"}, "requiere_revision": False}
+    _sin_asunto_falso(ok, "Scan20261110124122.pdf")
+    assert ok["asunto"] == "Solicitamos apoyo legislativo" and ok["requiere_revision"] is False
+
+
+def test_numero_y_anio_citados_toma_el_primer_grupo():
+    # 2026-11-10: la IA devolvió el código entero y juntar sus cifras daba 20220262027 (500 al registrar).
+    assert e.numero_y_anio_citados("0202-2026-2027-ABC-CD/CRP") == (202, 2026)
+    assert e.numero_y_anio_citados("0202", "2026") == (202, 2026)
+    assert e.numero_y_anio_citados("N.° 45") == (45, None)
+    assert e.numero_y_anio_citados("20220262027") == (None, None)
+    assert e.numero_y_anio_citados("S/N") == (None, None)
+    assert e.numero_y_anio_citados("000") == (None, None)

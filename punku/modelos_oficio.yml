@@ -1,0 +1,227 @@
+# punku/modelos_oficio.yml — los MODELOS DE OFICIO de un proyecto de inversión (CUI) (2026-11-08; punku/oficios_cui.py).
+#
+# Edison: «para cada CUI se debe poder generar un oficio… varios modelos o casos parecidos, preparados para todas las
+# situaciones posibles, y que al generar se me muestre una lista de opciones para producir un oficio completo». El caso de
+# partida es un oficio de solicitud de inclusión de articulados en el proyecto de ley de crédito suplementario (modelo
+# `credito_suplementario`). Catálogo aprobado por Edison el 2026-11-08.
+#
+# Cada modelo arma un BORRADOR de Gestión documental (POST /api/entradas/casos/{id}/oficio, el camino de siempre): nada se
+# numera aquí. Las llaves {…} se llenan con la ficha del CUI (punku/oficios_cui.py `datos_de`); un párrafo cuyo dato falta
+# NO se escribe (nada se inventa) y el asunto y la referencia solo usan lo que toda ficha tiene. Fórmulas de la casa
+# (qillqa/docs/redaccion-administrativa.md §11): la apertura «Es grato dirigirme a usted…» y el cierre «Sin otro
+# particular…»; sin rayas; «N°». `destino`: a quién va (comision, mef, entidad, contraloria); `copia`: con copia a.
+version: 1
+
+apertura: "Es grato dirigirme a usted para saludarlo cordialmente y, en ejercicio de la función de control político y fiscalización,"
+cierre: "Sin otro particular, hago propicia la oportunidad para expresarle las muestras de mi especial consideración."
+
+# `nombre`: cómo se ofrece en la lista de destinos de un oficio con varios CUI (2026-11-10); en el orden de la lista.
+destinos:
+  comision_presupuesto: {nombre: "Comisión de Presupuesto (Cámara de Diputados)", entidad: "Comisión de Presupuesto y Cuenta General de la República de la Cámara de Diputados", cargo: Presidente}
+  mef: {nombre: Ministerio de Economía y Finanzas, entidad: Ministerio de Economía y Finanzas, cargo: Ministro de Economía y Finanzas}
+  comision: {nombre: "Comisión de Economía (Cámara de Diputados)", entidad: "Comisión de Economía, Banca, Finanzas e Inteligencia Financiera", cargo: Presidente}
+  gobierno_regional: {nombre: "Gobierno Regional de {region}", entidad: "Gobierno Regional de {region}", cargo: Gobernador regional}
+  contraloria: {nombre: Contraloría General de la República, entidad: Contraloría General de la República, cargo: Contralor general de la República}
+
+modelos:
+  credito_suplementario:
+    nombre: Inclusión en la ley de crédito suplementario
+    descripcion: A la comisión que dictamina el crédito suplementario, con el articulado que financia el proyecto y el pedido de sustentarlo en sesión.
+    destino: comision
+    asunto: "Solicito la inclusión de un articulado en el proyecto de ley de crédito suplementario para el financiamiento del proyecto con CUI N° {cui}"
+    referencia: "CUI N° {cui}"
+    parrafos:
+      - "{apertura} hacer de su conocimiento que la población {del_lugar} viene solicitando nuestra intervención ante la comisión que usted preside, a fin de asegurar el financiamiento del proyecto de inversión «{nombre}», con Código Único de Inversiones (CUI) N° {cui}, prioritario para el desarrollo de su jurisdicción."
+      - "{estado_mef}"
+      - "En ese sentido, habiendo tomado conocimiento de la próxima aprobación y distribución de recursos mediante crédito suplementario, me permito solicitar respetuosamente que se evalúe la inclusión del siguiente articulado en el texto sustitutorio del dictamen del proyecto de ley de crédito suplementario:"
+      - "Artículo X. Financiamiento del proyecto de inversión con CUI N° {cui}"
+      - "Autorízase, durante el Año Fiscal {anio}, la incorporación de recursos en el presupuesto institucional del pliego {entidad}, hasta por la suma de {monto} ({monto_letras}), con cargo a los recursos autorizados en la presente ley, destinados exclusivamente al financiamiento del proyecto de inversión «{nombre}», con CUI N° {cui}. Los recursos a que se refiere el presente artículo no pueden ser destinados a fines distintos, bajo responsabilidad del titular del pliego."
+      - "Por lo expuesto, solicito a su despacho disponer la evaluación técnica y presupuestal correspondiente, considerando la importancia estratégica del proyecto y el impacto positivo que generará en {beneficiarios_texto}."
+      - "Para la adecuada sustentación del pedido, solicito se sirva concederme un tiempo prudencial durante la sesión de la comisión que usted preside, a fin de oralizar y fundamentar dicho pedido."
+      - "{cierre}"
+
+  presupuesto:
+    nombre: Priorización en el Presupuesto {presupuesto}
+    descripcion: Al Ministerio de Economía y Finanzas, para que el proyecto se incluya y priorice en la Ley de Presupuesto del año que viene.
+    destino: mef
+    asunto: "Solicito la priorización del proyecto con CUI N° {cui} en el Presupuesto del Sector Público para el Año Fiscal {presupuesto}"
+    referencia: "CUI N° {cui}"
+    parrafos:
+      - "{apertura} solicitarle que se evalúe la inclusión y priorización, en el Presupuesto del Sector Público para el Año Fiscal {presupuesto}, del proyecto de inversión «{nombre}», con Código Único de Inversiones (CUI) N° {cui}, a cargo de {entidad}, ubicado {en_lugar}."
+      - "{estado_mef}"
+      - "{ejecucion_mef}"
+      - "El monto que se requiere para asegurar su financiamiento asciende a {monto} ({monto_letras})."
+      - "Se trata de una inversión prioritaria para {beneficiarios_texto}, por lo que solicito disponer la evaluación técnica y presupuestal correspondiente y comunicar a este despacho el resultado."
+      - "{cierre}"
+
+  financiamiento:
+    nombre: Financiamiento o transferencia de partidas
+    descripcion: Al pliego que ejecuta el proyecto (ministerio, gobierno regional o municipalidad), para que asigne o gestione los recursos que faltan.
+    destino: entidad
+    asunto: "Solicito la asignación de recursos para el financiamiento del proyecto con CUI N° {cui}"
+    referencia: "CUI N° {cui}"
+    parrafos:
+      - "{apertura} solicitarle que su representada evalúe la asignación de recursos o, de ser el caso, gestione la transferencia de partidas o la demanda adicional necesaria para el financiamiento del proyecto de inversión «{nombre}», con Código Único de Inversiones (CUI) N° {cui}, ubicado {en_lugar}."
+      - "{estado_mef}"
+      - "{ejecucion_mef}"
+      - "El monto que se requiere asciende a {monto} ({monto_letras})."
+      - "En tal sentido, solicito informar a este despacho las acciones que se adopten, el cronograma previsto y la fuente de financiamiento identificada."
+      - "{cierre}"
+
+  informacion:
+    nombre: Pedido de información del estado del proyecto
+    descripcion: "A la entidad ejecutora, al amparo del artículo 96 de la Constitución: situación, expediente técnico, ejecución y lo que falta."
+    destino: entidad
+    asunto: "Pedido de información sobre el estado del proyecto con CUI N° {cui}"
+    referencia: "CUI N° {cui}"
+    parrafos:
+      - "{apertura} al amparo del artículo 96 de la Constitución Política del Perú y del artículo 87 del Reglamento del Congreso de la República, solicitarle información sobre el proyecto de inversión «{nombre}», con Código Único de Inversiones (CUI) N° {cui}, ubicado {en_lugar}."
+      - "{estado_mef}"
+      - "En particular, solicito se sirva remitir: a) la situación actual del proyecto y la fase en que se encuentra; b) el estado del expediente técnico o documento equivalente y la fecha prevista de su aprobación; c) la ejecución física y financiera a la fecha, con el cronograma de ejecución; d) la fuente de financiamiento y los recursos programados para el año en curso y el siguiente; y e) las dificultades o restricciones que impiden su avance y las acciones adoptadas para superarlas."
+      - "{cierre}"
+
+  seguimiento:
+    nombre: Seguimiento de la ejecución
+    descripcion: A la entidad ejecutora, sobre el avance físico y financiero y el riesgo de no ejecutar los recursos del año.
+    destino: entidad
+    asunto: "Seguimiento de la ejecución del proyecto con CUI N° {cui}"
+    referencia: "CUI N° {cui}"
+    parrafos:
+      - "{apertura} realizar el seguimiento de la ejecución del proyecto de inversión «{nombre}», con Código Único de Inversiones (CUI) N° {cui}, ubicado {en_lugar}."
+      - "{ejecucion_mef}"
+      - "{estado_mef}"
+      - "Considerando que los recursos no ejecutados al cierre del año fiscal pueden revertir al Tesoro Público, solicito informar a este despacho el cronograma de ejecución hasta el término del Año Fiscal {anio}, las acciones previstas para asegurar el devengado de lo programado y las dificultades que se hayan presentado."
+      - "{cierre}"
+
+  reactivacion:
+    nombre: Reactivación de la obra paralizada
+    descripcion: A la entidad ejecutora, con copia a la Contraloría, para que informe la causa de la paralización y las acciones para reanudarla.
+    destino: entidad
+    copia: contraloria
+    asunto: "Solicito la reactivación de la obra paralizada del proyecto con CUI N° {cui}"
+    referencia: "CUI N° {cui}"
+    parrafos:
+      - "{apertura} manifestarle mi preocupación por la paralización de la obra del proyecto de inversión «{nombre}», con Código Único de Inversiones (CUI) N° {cui}, ubicado {en_lugar}, que afecta a {beneficiarios_texto}."
+      - "{estado_mef}"
+      - "{ejecucion_mef}"
+      - "En tal sentido, solicito se sirva informar a este despacho las causas de la paralización, la situación contractual de la obra, las acciones adoptadas para su reactivación y el plazo previsto para reanudarla, así como disponer las medidas necesarias para la continuidad de su ejecución."
+      - "{cierre}"
+
+  control:
+    nombre: Pedido de acción de control
+    descripcion: A la Contraloría General de la República, cuando hay indicios de irregularidades en la formulación o la ejecución.
+    destino: contraloria
+    asunto: "Solicito una acción de control sobre el proyecto con CUI N° {cui}"
+    referencia: "CUI N° {cui}"
+    parrafos:
+      - "{apertura} solicitarle que, en el marco de sus atribuciones, disponga una acción de control sobre el proyecto de inversión «{nombre}», con Código Único de Inversiones (CUI) N° {cui}, a cargo de {entidad}, ubicado {en_lugar}."
+      - "{estado_mef}"
+      - "{ejecucion_mef}"
+      - "Los hechos que motivan este pedido son los siguientes: [detallar los hechos y los documentos que los sustentan]."
+      - "Agradeceré se sirva informar a este despacho las acciones que se dispongan."
+      - "{cierre}"
+
+  reiterativo:
+    nombre: Reiterativo de un oficio sin respuesta
+    descripcion: A la misma entidad, reiterando el último oficio de la entidad sobre este CUI.
+    destino: entidad
+    asunto: "Reitero el pedido sobre el proyecto con CUI N° {cui}"
+    referencia: "{oficio_previo}"
+    parrafos:
+      - "{apertura} reiterarle el pedido formulado mediante el {oficio_previo}, referido al proyecto de inversión «{nombre}», con Código Único de Inversiones (CUI) N° {cui}, que a la fecha no ha sido atendido."
+      - "En tal sentido, solicito se sirva atender dicho pedido a la brevedad posible, dada la importancia del proyecto para {beneficiarios_texto}."
+      - "{cierre}"
+
+# Los modelos de un oficio con VARIOS CUI (2026-11-09; Edison, con un oficio de otro despacho que pide financiar 75 proyectos
+# de una región en el crédito suplementario: «¿eso sería seleccionando los proyectos con CUI?… implementar esto similar o
+# mejor»). El cuerpo es `antes`, el CUADRO de los proyectos elegidos (N°, distrito, proyecto, CUI, monto y el total; lo
+# arma el sistema con las fichas, no se escribe) y `despues`. Llaves propias: {region}, {n} (cuántos), {total},
+# {total_letras}, {condicion} (cuántos tienen viabilidad y expediente técnico según el MEF), {entidad} (la común, si todos
+# son de la misma).
+varios:
+  credito_suplementario:
+    nombre: Financiamiento en el crédito suplementario
+    descripcion: A la Comisión de Presupuesto, con el cuadro de los proyectos elegidos y su total, para que se incorporen y prioricen.
+    destino: comision_presupuesto
+    asunto: "Solicito considerar el financiamiento de proyectos de inversión de la región {region} en el marco del crédito suplementario"
+    antes:
+      - "{apertura} hacer de su conocimiento que diversas autoridades de la región {region} vienen solicitando nuestra intervención ante la comisión que usted preside, a fin de gestionar el financiamiento de proyectos de inversión pública prioritarios para el desarrollo de sus jurisdicciones."
+      - "En ese sentido, habiendo tomado conocimiento de la próxima aprobación y distribución de recursos mediante crédito suplementario, me permito solicitar respetuosamente que se evalúe la incorporación y priorización de los {n} proyectos de inversión que se detallan en el cuadro siguiente, por un total de {total} ({total_letras}). {condicion}"
+    despues:
+      - "La ejecución de estas inversiones contribuirá al cierre de brechas en infraestructura y servicios básicos, mejorando la calidad de vida de la población y fortaleciendo el desarrollo territorial de la región {region}."
+      - "Por lo expuesto, solicito a su despacho disponer la evaluación técnica y presupuestal correspondiente, considerando la importancia estratégica de estos proyectos y el impacto positivo que generarán en la población beneficiaria."
+      - "Para la adecuada sustentación del pedido, solicito se sirva concederme un tiempo prudencial durante la sesión de la comisión que usted preside, a fin de oralizar y fundamentar dicho pedido."
+      - "{cierre}"
+  presupuesto:
+    nombre: Priorización en el Presupuesto {presupuesto}
+    descripcion: A la Comisión de Presupuesto de la Cámara de Diputados (o al MEF), con el cuadro de los proyectos elegidos, para la Ley de Presupuesto del año que viene.
+    destino: comision_presupuesto
+    asunto: "Solicito la priorización de proyectos de inversión de la región {region} en el Presupuesto del Sector Público para el Año Fiscal {presupuesto}"
+    antes:
+      - "{apertura} solicitarle que se evalúe la inclusión y priorización, en el Presupuesto del Sector Público para el Año Fiscal {presupuesto}, de los {n} proyectos de inversión de la región {region} que se detallan en el cuadro siguiente, por un total de {total} ({total_letras}). {condicion}"
+    despues:
+      - "Se trata de inversiones prioritarias para el cierre de brechas de la región, por lo que solicito disponer la evaluación técnica y presupuestal correspondiente y comunicar a este despacho el resultado."
+      - "{cierre}"
+  informacion:
+    nombre: Pedido de información del estado de los proyectos
+    descripcion: "A la entidad que los ejecuta, al amparo del artículo 96 de la Constitución: situación, expediente técnico, ejecución y lo que falta de cada uno."
+    destino: entidad
+    asunto: "Pedido de información sobre el estado de {n} proyectos de inversión"
+    antes:
+      - "{apertura} al amparo del artículo 96 de la Constitución Política del Perú y del artículo 87 del Reglamento del Congreso de la República, solicitarle información sobre los {n} proyectos de inversión que se detallan en el cuadro siguiente."
+    despues:
+      - "De cada uno, solicito se sirva remitir: a) la situación actual y la fase en que se encuentra; b) el estado del expediente técnico o documento equivalente; c) la ejecución física y financiera a la fecha, con su cronograma; d) la fuente de financiamiento y los recursos programados para el año en curso y el siguiente; y e) las dificultades que impiden su avance y las acciones adoptadas para superarlas."
+      - "{cierre}"
+
+# EL OFICIO CON EL ARTICULADO PARA LA LEY DE PRESUPUESTO (2026-11-12; punku/presupuesto.py `oficio`). Edison: «el
+# consolidado debe generar oficios como el de solicitud de inclusión de articulados» (el pedido de incorporar artículos en
+# la ley). La estructura del oficio modelo: a la Comisión de Presupuesto; el asunto con la ley y su proyecto; que diversas
+# entidades piden la intervención de la entidad; el pedido de evaluar la inclusión del articulado en el texto sustitutorio
+# del dictamen; los artículos uno tras otro (título en negrita «Artículo X.», su texto; los pone el sistema con las fichas
+# elegidas, en su orden); el pedido de evaluación técnica y presupuestal y el de tiempo para oralizar. Llaves: {anio},
+# {proyecto_ley} (el número del proyecto de ley de presupuesto, si se conoce), {n}, {n_entidades}, {entidades}, {total},
+# {total_letras}, {referencias} (los oficios de origen), {apertura}, {cierre}. `numerar`: x (X, XX, XXX: la comisión numera)
+# o n (1, 2, 3).
+presupuesto_articulado:
+  ley_presupuesto_pl:
+    nombre: Inclusión de articulado en el proyecto de Ley de Presupuesto {anio}
+    descripcion: A la Comisión de Presupuesto, con el número del proyecto de ley de presupuesto, el articulado que piden las entidades y el pedido de oralizarlo en sesión.
+    destino: comision_presupuesto
+    numerar: x
+    asunto: "Solicitud de inclusión de articulados en el Proyecto de Ley {proyecto_ley}, Ley de Presupuesto del Sector Público para el Año Fiscal {anio}"
+    referencia: "{referencias}"
+    antes:
+      - "{apertura} hacer de su conocimiento que diversas instituciones del Estado y poblaciones vienen solicitando nuestra intervención ante la comisión que usted preside, a fin de asegurar la atención de sus pedidos en el Presupuesto del Sector Público para el Año Fiscal {anio}."
+      - "En ese sentido, me permito solicitar respetuosamente que se evalúe la inclusión de los siguientes articulados en el texto sustitutorio del dictamen del Proyecto de Ley {proyecto_ley}, Ley de Presupuesto del Sector Público para el Año Fiscal {anio}:"
+    despues:
+      - "Por lo expuesto, solicito a su despacho disponer la evaluación técnica y presupuestal correspondiente, considerando la importancia estratégica de estos pedidos y el impacto positivo que generarán en la población beneficiaria."
+      - "Para la adecuada sustentación de los pedidos contenidos en el presente documento, solicito se sirva concederme un tiempo prudencial durante la sesión de la comisión que usted preside, a fin de oralizar y fundamentar dichos pedidos."
+      - "{cierre}"
+  ley_presupuesto:
+    nombre: Inclusión de articulado en la Ley de Presupuesto {anio}
+    descripcion: A la Comisión de Presupuesto, cuando aún no se conoce el número del proyecto de ley de presupuesto.
+    destino: comision_presupuesto
+    numerar: x
+    asunto: "Solicitud de inclusión de articulados en la Ley de Presupuesto del Sector Público para el Año Fiscal {anio}"
+    referencia: "{referencias}"
+    antes:
+      - "{apertura} hacer de su conocimiento que diversas instituciones del Estado y poblaciones vienen solicitando nuestra intervención ante la comisión que usted preside, a fin de asegurar la atención de sus pedidos en el Presupuesto del Sector Público para el Año Fiscal {anio}."
+      - "En ese sentido, me permito solicitar respetuosamente que se evalúe la inclusión de los siguientes articulados en el texto sustitutorio del dictamen del proyecto de Ley de Presupuesto del Sector Público para el Año Fiscal {anio}:"
+    despues:
+      - "Por lo expuesto, solicito a su despacho disponer la evaluación técnica y presupuestal correspondiente, considerando la importancia estratégica de estos pedidos y el impacto positivo que generarán en la población beneficiaria."
+      - "Para la adecuada sustentación de los pedidos contenidos en el presente documento, solicito se sirva concederme un tiempo prudencial durante la sesión de la comisión que usted preside, a fin de oralizar y fundamentar dichos pedidos."
+      - "{cierre}"
+  credito_suplementario:
+    nombre: Inclusión de articulado en el crédito suplementario
+    descripcion: A la Comisión de Presupuesto, para el texto sustitutorio del dictamen del proyecto de ley de crédito suplementario.
+    destino: comision_presupuesto
+    numerar: x
+    asunto: "Solicitud de inclusión de articulados en el proyecto de ley de crédito suplementario"
+    referencia: "{referencias}"
+    antes:
+      - "{apertura} hacer de su conocimiento que diversas instituciones del Estado y poblaciones vienen solicitando nuestra intervención ante la comisión que usted preside, a fin de asegurar el financiamiento de sus pedidos, prioritarios para el desarrollo de sus jurisdicciones."
+      - "En ese sentido, habiendo tomado conocimiento de la próxima aprobación y distribución de recursos mediante crédito suplementario, me permito solicitar respetuosamente que se evalúe la inclusión de los siguientes articulados en el texto sustitutorio del dictamen del proyecto de ley de crédito suplementario:"
+    despues:
+      - "Por lo expuesto, solicito a su despacho disponer la evaluación técnica y presupuestal correspondiente, considerando la importancia estratégica de estos pedidos y el impacto positivo que generarán en la población beneficiaria."
+      - "Para la adecuada sustentación de los pedidos contenidos en el presente documento, solicito se sirva concederme un tiempo prudencial durante la sesión de la comisión que usted preside, a fin de oralizar y fundamentar dichos pedidos."
+      - "{cierre}"

@@ -11,8 +11,13 @@
 import MoveToInboxOutlinedIcon from '@mui/icons-material/MoveToInboxOutlined'
 import PendingActionsOutlinedIcon from '@mui/icons-material/PendingActionsOutlined'
 import EventBusyOutlinedIcon from '@mui/icons-material/EventBusyOutlined'
+import HourglassBottomOutlinedIcon from '@mui/icons-material/HourglassBottomOutlined'
 import FormatListBulletedIcon from '@mui/icons-material/FormatListBulleted'
 import UploadFileOutlinedIcon from '@mui/icons-material/UploadFileOutlined'
+import ManageSearchOutlinedIcon from '@mui/icons-material/ManageSearchOutlined'
+import FolderSpecialOutlinedIcon from '@mui/icons-material/FolderSpecialOutlined'
+import InsightsOutlinedIcon from '@mui/icons-material/InsightsOutlined'
+import TrackChangesOutlinedIcon from '@mui/icons-material/TrackChangesOutlined'
 import { definirModuloWeb } from '@qillqa/tiqsi'
 
 export const PUNKU = definirModuloWeb({
@@ -25,8 +30,16 @@ export const PUNKU = definirModuloWeb({
   opciones: [
     { etiqueta: 'Pendientes', ruta: '/recibidos?estado=nueva', icono: MoveToInboxOutlinedIcon, ayuda: 'Documentos sin atender todavía' },
     { etiqueta: 'En atención', ruta: '/recibidos?estado=en_atencion', icono: PendingActionsOutlinedIcon, ayuda: 'Con responsable y en trámite' },
-    { etiqueta: 'Vencidos', ruta: '/recibidos?vencidas=1', icono: EventBusyOutlinedIcon, ayuda: 'Con el plazo de atención pasado' },
+    // Las respuestas a los pedidos de información de la entidad (2026-10-27, Edison: «que el diputado fácilmente pueda
+    // acceder»).
+    { etiqueta: 'Respuestas a pedidos', ruta: '/recibidos?pedido=todos', icono: ManageSearchOutlinedIcon, ayuda: 'Lo que respondieron las entidades a los pedidos de información de la entidad' },
+    { etiqueta: 'Vencidos', ruta: '/recibidos?vencidas=1', icono: EventBusyOutlinedIcon, ayuda: 'Pasó un plazo que fija el documento o una persona, o piden una reunión que espera decisión' },
+    { etiqueta: 'Demorados', ruta: '/recibidos?demoradas=1', icono: HourglassBottomOutlinedIcon, ayuda: 'Pasó el plazo sugerido al registrarlos; el documento no fija uno' },
     { etiqueta: 'Todos', ruta: '/recibidos?estado=todas', icono: FormatListBulletedIcon, ayuda: 'También los atendidos y archivados' },
+    // El laboratorio documental (2026-11-07): las fichas de caso (el cuadro de los CUI), los cuadros y el seguimiento.
+    { etiqueta: 'Casos y CUI', ruta: '/recibidos?vista=casos', icono: FolderSpecialOutlinedIcon, ayuda: 'Fichas de proyectos de inversión (CUI), proyectos de ley, pedidos y actividades, con sus documentos y acciones' },
+    { etiqueta: 'Análisis y cuadros', ruta: '/recibidos?vista=analitica', icono: InsightsOutlinedIcon, ayuda: 'Indicadores, gráficos y tablas de lo recibido, con filtros y descarga en Excel' },
+    { etiqueta: 'Seguimiento de enviados', ruta: '/recibidos?vista=seguimiento', icono: TrackChangesOutlinedIcon, ayuda: 'Los oficios enviados que esperan respuesta y las respuestas que llegaron' },
     { etiqueta: 'Registrar documentos', ruta: '/recibidos?subir=1', icono: UploadFileOutlinedIcon, accion: true, ayuda: 'Subir los PDF que llegaron; el sistema lee su ficha' },
   ],
   cargar: () => import('../../paginas/Entradas'),

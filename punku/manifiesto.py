@@ -25,9 +25,17 @@ from __future__ import annotations
 from tiqsi import Manifiesto
 from tiqsi.bandeja_sql import BandejaSQL
 
+from punku import api_analisis as analisis
+from punku import api_analitica as analitica
+from punku import api_agendas as agendas
+from punku import api_casos as casos
 from punku import api_entradas as entradas
+from punku import api_etiquetas as etiquetas
+from punku import api_hilo as hilo
 from punku import api_mesa_publica as mesa_publica
 from punku import api_mesa_virtual as mesa_virtual
+from punku import api_presupuesto as presupuesto
+from punku import unidas as punku_unidas
 from punku.modelos import BANDEJA
 from punku import contrato as punku_contrato
 from punku import db as punku_db
@@ -41,19 +49,59 @@ async def _preparar_base(_anfitrion) -> None:
     await punku_db.preparar()
 
 
+async def _datos_abiertos(_anfitrion) -> None:
+    """Las inversiones del territorio al día con el archivo de datos abiertos del MEF (2026-11-11; punku/mef_abiertos.py)."""
+    from punku import mef_abiertos
+
+    await mef_abiertos.bucle()
+
+
+async def _caducidad(_anfitrion) -> None:
+    """Lo que dejó de servir, a la papelera, una vez al día (2026-12-03; punku/caducidad.py). Se apaga con
+    CADUCIDAD_AUTOMATICA=false; de paso descarta lo viejo de la papelera, que antes solo se descartaba al abrirla."""
+    from punku import caducidad
+
+    await caducidad.bucle()
+
+
+async def _avisos_programados(_anfitrion) -> None:
+    """Los avisos que se programaron al volver a enviarlos (2026-11-15; punku/aviso.py)."""
+    from punku import aviso
+
+    await aviso.bucle_programados()
+
+
 MANIFIESTO = Manifiesto(
     id="recibidos", nombre="Mesa de Partes", version=VERSION, contrato="^0.1",
-    routers=[entradas.router, mesa_publica.router, mesa_virtual.router],
+    # Casos, análisis y analítica (2026-11-07) ANTES que los recibidos: sus rutas fijas no deben caer en `/{eid}`.
+    # El presupuesto (2026-11-12), con sus rutas fijas `/presupuesto/…`, también antes.
+    # El caso completo y compartir (2026-11-14), antes que los recibidos por `/hilo/documento/…`; su enlace público, aparte.
+    # Las agendas de pedidos (2026-11-18, `/agendas/…`), también antes.
+    routers=[presupuesto.router, agendas.router, casos.router, analisis.router, analitica.router, etiquetas.router, hilo.router, entradas.router,
+             mesa_publica.router, mesa_virtual.router, hilo.router_publico],
     # Los prefijos con que se apaga (los del registro de módulos encendibles, servicios/modulos.py).
     prefijos=("/api/entradas", "/api/mesa-virtual"), publico=True,
     necesita=("identidad.v1",),
-    aprovecha=("directorio.v1", "pegado.v1", "calendario.v1", "etiquetas.v1", "modulos.v1", "agenda.v1",
-               "documentos.v1", "relaciones.v1"),
+    aprovecha=("directorio.v1", "pegado.v1", "redaccion.v1", "calendario.v1", "etiquetas.v1", "modulos.v1", "agenda.v1",
+               "documentos.v1", "relaciones.v1",
+               # Las normas que cita un recibido (el análisis y los casos; auditoría de integraciones, 2026-11-12).
+               "normas.v1",
+               # Si un recibido por agendar ya tiene su actividad: entonces no vence (2026-11-23, `entradas.avisar_vencidas`).
+               "vinculos.v1",
+               # La norma que llega como anexo, enlazada a la de la biblioteca Calibre si ya está (2026-11-18).
+               "biblioteca.v1"),
     al_arrancar=[_preparar_base],
+    # Lo que corre solo: la puesta al día de las inversiones del territorio (se apaga con DATOS_ABIERTOS_DIARIO=false),
+    # los avisos programados y la caducidad de lo recibido (se apaga con CADUCIDAD_AUTOMATICA=false).
+    tareas=[_datos_abiertos, _avisos_programados, _caducidad],
     # Lo que cuenta a las reglas («entrada.*») y avisa a la campana («aviso.nuevo»), tras su commit (P1b).
     bandeja=BandejaSQL(SesionPunku, BANDEJA),
     # Lo que los demás leen y piden de lo recibido (servicios/punku_contrato.py; P2).
     ofrece={"recibidos.v1": punku_contrato.RECIBIDOS_V1},
+    # La referencia «recibidos:entrada:<id>» (2026-11-12): quien resuelva un recibido por Tiqsi lo nombra.
+    resolutores={"entrada": punku_contrato.resolver_entrada},
     # Qillqa guardó o cambió de estado un documento propio: sus recibidos al día (P2).
-    eventos={"recibidos.conciliar": [punku_contrato.al_conciliar]},
+    eventos={"recibidos.conciliar": [punku_contrato.al_conciliar],
+             # El Directorio unió fichas repetidas (2026-11-12): el remitente, los recibidos y los casos pasan a la que quedó.
+             "directorio.unidas": [punku_unidas.al_unidas]},
 )

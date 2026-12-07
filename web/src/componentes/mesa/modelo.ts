@@ -252,7 +252,9 @@ export function fechaHora(iso?: string): string {
   return iso.length >= 16 ? `${f} ${iso.slice(11, 16)}` : f
 }
 
-export const peso = (n: number) => (n >= 1024 * 1024 ? `${(n / (1024 * 1024)).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`)
+// El tamaño en texto vive en `componentes/peso.ts` (2026-11-30): el mismo en el cargo de la mesa virtual, en la ficha
+// de un recibido y en el resumen de almacenamiento. No se reexporta desde aquí: cada archivo lo pide a su fuente (las
+// pruebas corren el TS con Node y un reexport relativo las obligaría a llevar la extensión dentro de src).
 
 /** Documento de identidad sin espacios, puntos ni guiones, en mayúsculas. */
 export const soloDoc = (v: string) => v.replace(/[^0-9A-Za-z]/g, '').toUpperCase()

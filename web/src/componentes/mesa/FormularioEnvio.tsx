@@ -25,7 +25,8 @@ import SendIcon from '@mui/icons-material/Send'
 import { PALETA } from '@qillqa/tiqsi'
 import ElegirArchivos, { PDF_O_IMAGEN, SOLO_PDF, motivoArchivo } from './ElegirArchivos'
 import Cargo, { Fila } from './Cargo'
-import { ErrorMesa, enviarConAvance, errorDoc as errorDocCrudo, fechaHora, leerConfig, peso, soloDoc, type ConfigPublica, type RespuestaTramite } from './modelo'
+import { ErrorMesa, enviarConAvance, errorDoc as errorDocCrudo, fechaHora, leerConfig, soloDoc, type ConfigPublica, type RespuestaTramite } from './modelo'
+import { peso } from '../peso'
 
 // El número se limpia (espacios, puntos, guiones) antes de validarlo, como en el servidor.
 const errorDoc = (tipo: string, n: string) => errorDocCrudo(tipo, soloDoc(n))
@@ -203,7 +204,7 @@ export default function FormularioEnvio({ cfg: cfgInicial, alSeguir }: { cfg: Co
         <label>Sitio web<input ref={trampa} type="text" name="sitio_web" tabIndex={-1} autoComplete="off" defaultValue="" /></label>
       </Box>
       <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 600 }}>Paso {paso + 1} de {PASOS.length}</Typography>
-      <Typography component="h2" sx={{ fontWeight: 700, fontSize: 18, mb: 0.5 }}>{PASOS[paso]}</Typography>
+      <Typography component="h2" sx={{ fontWeight: 700, fontSize: 20, mb: 0.5 }}>{PASOS[paso]}</Typography>
       <LinearProgress variant="determinate" value={((paso + 1) / PASOS.length) * 100} sx={{ mb: 2, height: 4, borderRadius: 2 }} aria-hidden />
 
       {paso === 0 && (
@@ -257,7 +258,7 @@ export default function FormularioEnvio({ cfg: cfgInicial, alSeguir }: { cfg: Co
               onChange={(e) => poner({ folios: e.target.value.replace(/\D/g, '') })} />
           </Box>
           <TextField label="Asunto" required multiline minRows={2} inputProps={{ maxLength: 600 }} placeholder="De qué trata su documento" {...campo('asunto')} />
-          <TextField label="Responde a un documento del despacho (opcional)" placeholder="Por ejemplo: Oficio N.° 61-2026" inputProps={{ maxLength: 300 }} {...campo('referencia')} />
+          <TextField label="Responde a un documento de la entidad (opcional)" placeholder="Por ejemplo: Oficio N.° 61-2026" inputProps={{ maxLength: 300 }} {...campo('referencia')} />
           <TextField label="Comentario (opcional)" multiline minRows={2} inputProps={{ maxLength: 2000 }} {...campo('comentario')} />
         </Box>
       )}

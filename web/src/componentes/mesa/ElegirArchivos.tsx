@@ -14,7 +14,7 @@ import CloseIcon from '@mui/icons-material/Close'
 import PictureAsPdfOutlinedIcon from '@mui/icons-material/PictureAsPdfOutlined'
 import ImageOutlinedIcon from '@mui/icons-material/ImageOutlined'
 import { PALETA } from '@qillqa/tiqsi'
-import { peso } from './modelo'
+import { peso } from '../peso'
 
 export const SOLO_PDF = /\.pdf$/i
 export const PDF_O_IMAGEN = /\.(pdf|jpe?g|png)$/i
