@@ -771,7 +771,7 @@ _RE_FIN_DESTINO = re.compile(r"^\s*(presente|asunto|referencia|ref\.|de\s*:|de m
 
 
 def sin_destinatario(lineas: list[str]) -> list[str]:
-    """Las líneas sin el bloque del DESTINATARIO («Señor: / Alejandro José … / Diputado de la República / Presente.-»), que
+    """Las líneas sin el bloque del DESTINATARIO («Señor: / <nombre del titular> / Diputado de la República / Presente.-»), que
     nombra a quien recibe y no a quien envía (2026-11-08, Edison: «¿cómo va a salir como remitente el diputado?») (pura)."""
     salida, dentro = [], 0
     for ln in lineas:
