@@ -24,17 +24,25 @@ estado: activo
   exacta según la regla de entonces, pero la regla contaba cosas que nadie tiene que atender. De los 326 recibidos, 309
   seguían en «nueva» porque nada los sacaba de ahí.
   - **Lo que no hay que hacer deja de ser «nos toca»** (`atencion.nada_que_hacer`): lo marcado «para conocimiento»
-    (55 recibidos), lo que el análisis anota sin acción del despacho, y lo que pide agendar y YA está en la agenda
-    (7 más). Son las MISMAS tres razones por las que un plazo vencido no se avisa: hasta hoy solo las miraba el aviso
-    de vencidos, así que la cifra y el aviso decían cosas distintas del mismo documento. Ahora es una sola regla, y
-    «Requiere atención: Sí» de una persona sigue mandando sobre ella. **Medido en la base al cerrar el día: la cifra
-    es 199 de 327** (llegó un recibido más), y de las tres razones no queda ninguna sin aplicar —cero agendados que
-    sigan contando, y el único «para conocimiento» que queda lo marcó una persona a mano, que es lo que debe pasar—.
+    lo que el análisis anota sin acción del despacho, y lo que pide agendar y YA está en la agenda. Son las MISMAS
+    tres razones por las que un plazo vencido no se avisa: hasta hoy solo las miraba el aviso de vencidos, así que la
+    cifra y el aviso decían cosas distintas del mismo documento. Ahora es una sola regla, y «Requiere atención: Sí» de
+    una persona sigue mandando sobre ella.
+  - **Corrido y aplicado sobre los 327 recibidos, con respaldo previo de las cuatro columnas: «Por atender» pasó de
+    257 a 199.** El desglose de los que SALEN de la cifra, 59 en total: 55 «Es para conocimiento», 2 «Ya está en la
+    agenda» —los dos de la regla nueva— y 2 «El evento ya pasó», que es una regla anterior que nadie había vuelto a
+    pasar. Otros 48 abiertos solo cambian de razón, 6 cerrados cambian sin efecto en la cifra, y **ninguno** pasa de
+    «no» a «sí»: la regla solo quita. Repetida la simulación después de aplicar, 0 cambios: es idempotente. Queda un
+    solo «para conocimiento» contando, y lo marcó una persona a mano —que es exactamente lo que debe pasar—.
   - **El número que se lee antes de aplicar el cambio masivo decía casi el doble.** `recalcular_todo --dry-run`
-    contaba como «dejan de estar por atender» a todos los que terminan en «no», incluidos los que ya estaban en «no»
-    y solo cambian de razón: sobre los 327 decía 107 donde eran 59. Un número que decide un cambio masivo no puede
-    estar inflado, así que ahora `atencion.resumen_de` dice cada cosa por su nombre —cuántos salen, cuántos entran,
-    cuántos solo cambian de razón— y no las suma nunca. Es pura y tiene su prueba.
+    contaba como «dejan de estar por atender» a todos los que terminan en «no», incluidos los que ya estaban en «no» y
+    solo cambian de razón: sobre los 327 decía 107 donde eran 59. Un número que decide un cambio masivo no puede estar
+    inflado, así que `atencion.resumen_de` dice cada cosa por su nombre —cuántos salen, cuántos entran, cuántos solo
+    cambian de razón— y no las suma nunca. Es pura y tiene su prueba, comprobada por mutación.
+    Esto lo encontró y lo arregló la sesión de la Agenda, al correr el recálculo que Edison le pidió; su código entró
+    en el commit `167ef7e`, cuyo mensaje habla de otra cosa, porque un `git add -A` mío barrió su árbol de trabajo
+    mientras ella estaba por commitearlo. En un repositorio con dos o tres sesiones escribiendo a la vez, se añade por
+    ruta y nunca con `-A`.
   - **Tres fases en la ficha** (Edison: «debe haber una opción para marcar como atendido, por atender, o en atención;
     algo así también puede ser en tres fases»): **Por atender · En atención · Atendido**, siempre visibles, también
     cuando ya está cerrado. Lo que la regla no puede saber —se atendió por teléfono, en una reunión, con una gestión—
