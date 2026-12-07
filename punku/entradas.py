@@ -829,8 +829,9 @@ def cruzar_remitente(
     de 4 letras o más) aparece en el membrete. Sin coincidencia, la línea del membrete
     que nombra una organización, como texto libre.
 
-    `instituciones`: (id, nombre, siglas); `personas`: (id, nombre, institucion_id, cargo). `propias`, las siglas de la entidad:
-    el despacho y su gente nunca son el remitente de lo que recibe (2026-11-08), ni lo es el destinatario del documento."""
+    `instituciones`: (id, nombre, siglas); `personas`: (id, nombre, institucion_id, cargo). `propias`, las siglas de la
+    entidad que usa el sistema: ella y su gente nunca son el remitente de lo que recibe (2026-11-08), ni lo es el
+    destinatario del documento."""
     lineas = sin_destinatario([ln for ln in (texto or "").splitlines() if ln.strip()])
     n_propias = normalizar(propias)
     excluidas = {x[0] for x in instituciones if n_propias and normalizar(x[2] or "") and _con_bordes(normalizar(x[2] or "")) in _con_bordes(n_propias)}
