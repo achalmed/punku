@@ -18,6 +18,7 @@ import Alert from '@mui/material/Alert'
 import Tabs from '@mui/material/Tabs'
 import Tab from '@mui/material/Tab'
 import LinearProgress from '@mui/material/LinearProgress'
+import Badge from '@mui/material/Badge'
 import IconButton from '@mui/material/IconButton'
 import Tooltip from '@mui/material/Tooltip'
 import Menu from '@mui/material/Menu'
@@ -67,7 +68,7 @@ import { GestionArchivos, VisorArchivos } from './ArchivosRecibido'
 import { BotonEtiquetas, MenuEtiquetasRecibido } from './EtiquetasRecibido'
 import { ROLES_VINCULO, datosDe, estadoDe, fechaCorta, type RolVinculo, type DatosFicha, type EventoPropuesto, type FichaCompleta, type PropuestasEntrada } from './modelo'
 import { textoLimite } from './plazo'
-import { marcasDe } from './marcas'
+import { deLaAgenda, deLasTareas, type Indicativo } from './marcas'
 import { copiarTexto } from '../mesa/modelo'
 import { Segmentado } from './estilo'
 
@@ -76,6 +77,38 @@ interface DocVinculo {
   numero_completo: string
   asunto: string
   estado: string
+}
+
+/** Un icono de la cabecera que además DICE qué hay (2026-12-07): el distintivo se ve de lejos, el globo lo explica al
+ *  pasar el puntero y tocarlo lleva a lo que ya existe en vez de crear otro. `calla` lo deja como cualquier otro icono. */
+function IconoConEstado({ que, etiqueta, alTocar, children }: {
+  que: Indicativo
+  /** Lo que hace cuando no hay nada: «Agendar», «Crear tarea». También es su nombre para quien usa lector de pantalla. */
+  etiqueta: string
+  alTocar: () => void
+  children: React.ReactNode
+}) {
+  // Pendiente en ámbar y hecho en verde, como en el resto de la Mesa de Partes; «tiene» usa el acento, que no es un aviso.
+  // `exito` y no `ok`: ese nombre no existe en la paleta y el distintivo salía sin color (visto en pantalla, 2026-12-07).
+  const color = que.senal === 'falta' ? PALETA.aviso : que.senal === 'hecho' ? PALETA.exito : PALETA.acento
+  const icono = (
+    <IconButton size="small" onClick={alTocar} aria-label={que.senal === 'calla' ? etiqueta : `${etiqueta}: ${que.texto}`}
+      sx={{ border: '1px solid', borderColor: que.senal === 'calla' ? 'divider' : color,
+            color: que.senal === 'calla' ? undefined : color }}>
+      {children}
+    </IconButton>
+  )
+  return (
+    <Tooltip title={que.texto}>
+      {que.senal === 'calla' ? icono : (
+        <Badge color="default" overlap="circular" anchorOrigin={{ vertical: 'top', horizontal: 'right' }}
+          badgeContent={que.cuantos > 1 ? que.cuantos : ''} variant={que.cuantos > 1 ? 'standard' : 'dot'}
+          slotProps={{ badge: { style: { backgroundColor: color, color: '#fff', minWidth: que.cuantos > 1 ? 16 : 8, height: que.cuantos > 1 ? 16 : 8, fontSize: 10 } } }}>
+          {icono}
+        </Badge>
+      )}
+    </Tooltip>
+  )
 }
 
 export default function DetalleEntrada({
@@ -120,7 +153,7 @@ export default function DetalleEntrada({
   const [ocupado, setOcupado] = useState(false)
   const [anclaMas, setAnclaMas] = useState<HTMLElement | null>(null)
   // «Compartir» de la cabecera (2026-11-15) y lo del aviso en Telegram, que vive en su línea (2026-12-07): la ventana de
-  // «Volver a enviar» y el número que hace releer el estado cuando el aviso sale o queda programado.
+  // «Enviar otro aviso» y el número que hace releer el estado cuando el aviso sale o queda programado.
   const [reenviar, setReenviar] = useState(false)
   const [versionTelegram, setVersionTelegram] = useState(0)
   const [compartir, setCompartir] = useState(false)
@@ -460,8 +493,9 @@ export default function DetalleEntrada({
   const hoy = hoyIso()
   const abierta = ficha.estado === 'nueva' || ficha.estado === 'en_atencion'
   const requiere = ficha.requiere_atencion !== false
-  // Lo que ya tiene en la Agenda, en Tareas y en el chat, en marcas cortas (`marcas.ts`, puro).
-  const marcas = marcasDe(ficha)
+  // Lo que ya tiene en la Agenda y en Tareas, para pintarlo en sus dos iconos (`marcas.ts`, puro).
+  const enAgenda = deLaAgenda(ficha)
+  const enTareas = deLasTareas(ficha)
 
   // Los datos de identidad del recibido, UNA vez, al principio de «Recepción» o de «Mesa virtual» (2026-11-08): el
   // estado, el plazo, el registro o el expediente y el STD (se copian con un toque), la campaña; y el documento con sus
@@ -687,8 +721,14 @@ export default function DetalleEntrada({
             {/* Tareas y Agenda, si está (sola, no): sus pantallas, con el recibido. */}
             {hayTareas() && (
               <>
-                <Tooltip title="Agendar"><IconButton size="small" onClick={() => navegar(`/agenda?nuevo=1&entrada=${id}`)} aria-label="Agendar" sx={{ border: '1px solid', borderColor: 'divider' }}><EventOutlinedIcon fontSize="small" /></IconButton></Tooltip>
-                <Tooltip title="Crear tarea"><IconButton size="small" onClick={() => navegar(`/tareas?nueva=1&entrada=${id}`)} aria-label="Crear tarea" sx={{ border: '1px solid', borderColor: 'divider' }}><AddTaskOutlinedIcon fontSize="small" /></IconButton></Tooltip>
+                <IconoConEstado que={enAgenda} etiqueta="Agendar"
+                  alTocar={() => navegar(enAgenda.id ? `/agenda?abrir=${enAgenda.id}` : `/agenda?nuevo=1&entrada=${id}`)}>
+                  <EventOutlinedIcon fontSize="small" />
+                </IconoConEstado>
+                <IconoConEstado que={enTareas} etiqueta="Crear tarea"
+                  alTocar={() => navegar(enTareas.id ? `/tareas?abrir=${enTareas.id}` : `/tareas?nueva=1&entrada=${id}`)}>
+                  <AddTaskOutlinedIcon fontSize="small" />
+                </IconoConEstado>
               </>
             )}
             {/* OCR, sello de recepción, comprimir o foliar lo recibido (Raphi R6): sin Raphi montada, no aparece. El
@@ -729,20 +769,6 @@ export default function DetalleEntrada({
                 </MenuItem>
               )}
             </Menu>
-          </Box>
-        )}
-        {/* Qué tiene ya este recibido (2026-12-07, Edison: «un indicativo que me haga entender que ya están en la agenda o
-            en la tarea» y «si ya está en telegram o fue removido»): una línea tenue bajo los botones, con lo pendiente
-            marcado. Lo que no se pudo saber no sale (`marcas.ts`); también se lee en solo lectura. */}
-        {marcas.length > 0 && (
-          <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, flexWrap: 'wrap', mt: 1 }}>
-            {marcas.map((m, i) => (
-              <Tooltip key={m.clave} title={m.porque}>
-                <Typography variant="caption" sx={{ cursor: 'default', ...(m.falta ? { color: PALETA.avisoOscuro, fontWeight: 600 } : { color: 'text.secondary' }) }}>
-                  {i > 0 && <Box component="span" sx={{ color: 'text.disabled', mr: 0.75 }}>·</Box>}{m.texto}
-                </Typography>
-              </Tooltip>
-            ))}
           </Box>
         )}
         {/* Lo que este recibido tiene en el grupo de Telegram, y sus dos acciones (2026-12-07): una línea tenue, para que

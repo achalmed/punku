@@ -6,6 +6,53 @@ estado: activo
 
 ## [Unreleased]
 
+- **«Por atender» contaba de más: 257 de 326** (2026-12-07, Edison: «estoy viendo que tenemos 257 por atender, ¿eso
+  será verdad? Corroborar, por favor… es demasiado que tengamos esa cantidad»). Corroborado en la base: la cifra era
+  exacta según la regla de entonces, pero la regla contaba cosas que nadie tiene que atender. De los 326 recibidos, 309
+  seguían en «nueva» porque nada los sacaba de ahí.
+  - **Lo que no hay que hacer deja de ser «nos toca»** (`atencion.nada_que_hacer`): lo marcado «para conocimiento»
+    (55 recibidos), lo que el análisis anota sin acción del despacho, y lo que pide agendar y YA está en la agenda
+    (7 más). Son las MISMAS tres razones por las que un plazo vencido no se avisa: hasta hoy solo las miraba el aviso
+    de vencidos, así que la cifra y el aviso decían cosas distintas del mismo documento. Ahora es una sola regla, y
+    «Requiere atención: Sí» de una persona sigue mandando sobre ella. En conjunto, 62 menos.
+  - **Tres fases en la ficha** (Edison: «debe haber una opción para marcar como atendido, por atender, o en atención;
+    algo así también puede ser en tres fases»): **Por atender · En atención · Atendido**, siempre visibles, también
+    cuando ya está cerrado. Lo que la regla no puede saber —se atendió por teléfono, en una reunión, con una gestión—
+    lo dice aquí una persona; marcar por error se deshace volviendo a «Por atender».
+  - **Y lo que ya tiene respuesta firmada se cierra solo** aunque nadie hubiera pulsado «En atención» antes
+    (`entradas.py`, la pasada que vincula los documentos: cualquier estado abierto, no solo «en atención»).
+
+- **La agenda y la tarea viven en su icono** (2026-12-07, Edison: «me dice que está en agenda y, cuando hago clic, me
+  crea una nueva agenda; me debería llevar a esa agenda que existe… esa información debe ser como una notificación en
+  el icono, no aparte en el cuadro, porque nadie va a leer»). La línea de texto «En la agenda el 11/12 · Sin tarea»
+  desaparece y su contenido pasa a los dos iconos de la cabecera:
+  - **un distintivo** que se ve de lejos: ámbar lo pendiente (falta agendar, tareas abiertas, con su número), verde la
+    tarea hecha, el acento lo que ya está en la agenda;
+  - **el globo** dice el estado entero al pasar el puntero, y dice también a dónde lleva tocarlo;
+  - **tocar lleva a lo que existe** (`/agenda?abrir=…`, `/tareas?abrir=…`) y solo crea uno nuevo si no hay ninguno.
+    Para eso `plazos.lo_vinculado` devuelve ahora el `id` del evento en pie y el de la primera tarea pendiente.
+
+- **El aviso de Telegram de cada fila, con su avioncito y sin la barra encima** (2026-12-07, Edison: «la barra está
+  tapando los puntos; ese punto puede tener comportamiento tipo WhatsApp, vistos de WhatsApp pero con logito de
+  Telegram, que cambie de acuerdo a su estado»). El punto, el aro y la raya pasan a ser el avión de Telegram: apagado
+  si el mensaje está en el grupo, **tachado** y en tinta si se quitó, y una raya si nunca salió (`tiqsi`). Y la marca
+  deja de colgar fuera del relleno de la fila, donde caía justo en el carril de la barra de desplazamiento; la lista
+  reserva ese carril (`scrollbarGutter: stable`), así que ya no se pisan.
+
+- **El remitente, en una sola tarjeta llana** (2026-12-07, Edison: «esa información de arriba ponerla en el cuadro de
+  abajo, incluso su opción de copiar, porque parecen duplicados cuando son dos partes; que sea una tarjeta llana»). El
+  nombre, el cargo y la institución —con su botón de copiar— y la elección del cargo del Directorio eran dos cajas que
+  repetían el mismo cargo, una vez suelto arriba y otra bajo el rótulo «Este documento». Ahora es una tarjeta con una
+  sola rejilla: el cargo se lee una vez y debajo, solo cuando discrepan, los dos del Directorio con sus acciones.
+
+- **«Enviar otro aviso», no «Volver a enviar»** (2026-12-07, Edison: «no se entiende: se va a volver a enviar uno nuevo
+  o solo va a editar uno existente»). Sale un mensaje NUEVO al grupo y el anterior no se edita ni se borra; ahora lo
+  dicen el rótulo, el globo y la primera línea de la ventana.
+
+- **Y el prompt del envío completo declara lo que no alcanzó a leer** (prompt 13, 6.5.0): el paso 8 abre con el recuento
+  del envío y, si un anexo quedó a medias, lo dice por su nombre de archivo en vez de entregar una ficha vacía sin
+  explicación. La ficha de un anexo con la mitad del núcleo en blanco lo nota y ofrece «Pegar para este anexo».
+
 - **Un anexo largo se completa pegando su propio resultado** (2026-12-07, Edison: «podemos tener una opción aquí de
   pegar prompt… para documentos específicos… cuando son demasiado extensos y no fueron leídas por completo y faltaron
   datos»). La ficha de cada anexo tiene **«Pegar para este anexo»**: una ventana donde se pega el resultado del prompt

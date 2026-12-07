@@ -1651,7 +1651,9 @@ async def conciliar_todo(sesion: AsyncSession) -> tuple[int, list[dict]]:
                 if await vincular(sesion, e, d, None, "referencia"):
                     tocadas += 1
         d = por_id.get(e.respuesta_documento_id) if e.respuesta_documento_id else None
-        if d is not None and d["estado"] in ESTADOS_DOC_RESPONDE and e.estado == "en_atencion":
+        # Cualquier estado ABIERTO, no solo «en atención» (2026-12-07): un recibido con su respuesta ya firmada seguía
+        # contando como «nos toca» solo porque nadie había pulsado «En atención» antes. `vincular` sube el estado igual.
+        if d is not None and d["estado"] in ESTADOS_DOC_RESPONDE and e.estado in ESTADOS_ABIERTOS:
             relaciones.append(relacion_respuesta(e, d["id"], "responder", None))
             if await vincular(sesion, e, d, None, "responder"):
                 tocadas += 1

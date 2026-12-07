@@ -1,5 +1,5 @@
 /**
- * VOLVER A ENVIAR EL AVISO A TELEGRAM (2026-11-15, Edison: «un botón para volver a mandar a Telegram: abre la ventana de
+ * ENVIAR OTRO AVISO A TELEGRAM (2026-11-15, Edison: «un botón para volver a mandar a Telegram: abre la ventana de
  * verificación del aviso para revisar y actualizar los datos antes de enviar, con opción de programar el envío y de citar o
  * responder a un mensaje anterior»).
  *
@@ -112,13 +112,19 @@ export default function ReenviarAviso({ abierto, ficha, alCerrar, alHecho }: {
     <Dialog open={abierto} onClose={enviando ? undefined : alCerrar} fullScreen={celular} maxWidth="md" fullWidth>
       <DialogTitle sx={{ display: 'flex', alignItems: 'center', gap: 1, pr: 1 }}>
         <Box sx={{ flex: 1, minWidth: 0 }}>
-          <Typography variant="h6" component="div" sx={{ fontSize: 18 }}>Volver a enviar a Telegram</Typography>
+          <Typography variant="h6" component="div" sx={{ fontSize: 18 }}>Enviar otro aviso a Telegram</Typography>
           <Typography variant="caption" color="text.secondary" component="div" noWrap>{ficha.documento || ficha.asunto}</Typography>
         </Box>
         <IconButton onClick={alCerrar} aria-label="Cerrar" disabled={enviando}><CloseIcon /></IconButton>
       </DialogTitle>
       <DialogContent dividers sx={{ display: 'flex', flexDirection: 'column', gap: 1.5, px: { xs: 1.5, sm: 3 } }}>
-        {!disponible && <Alert severity="info">El aviso lo publica Qillqa: aquí no se puede volver a enviar.</Alert>}
+        {/* Qué va a pasar, antes de nada (2026-12-07, Edison: «no se entiende: se va a volver a enviar uno nuevo o solo
+            va a editar uno existente»). Es lo segundo que pregunta todo el mundo y la ventana no lo decía. */}
+        <Typography variant="body2" color="text.secondary">
+          Sale un mensaje <b>nuevo</b> al grupo. El aviso anterior no se edita ni se borra: se queda donde está; si quiere,
+          este puede salir como respuesta a él.
+        </Typography>
+        {!disponible && <Alert severity="info">El aviso lo publica Qillqa: aquí no se puede enviar otro.</Alert>}
         {programado && (
           <Alert severity="info" action={<Button size="small" color="inherit" onClick={() => void cancelarProgramado()}>Cancelar</Button>}>
             Ya hay un envío programado para el {cuando(programado.para)}. Si programa otro, lo reemplaza.

@@ -321,11 +321,12 @@ async def _agenda_de(origenes: list[str] | None) -> dict | None:
     if agenda is None or origenes is None:
         return None
     try:
-        fechas, confirmado = [], False
+        fechas, confirmado, cual = [], False, 0
         for ident in _ids_de(origenes, "evento"):
             ev = await agenda.evento(int(ident)) if ident.isdigit() else None
             if not ev or ev.get("estado") in ("cancelado", "descartado", "suspendido"):
                 continue
+            cual = cual or int(ident)   # el primero que sigue en pie: es al que lleva el icono de la ficha
             confirmado = confirmado or ev.get("estado") in ("confirmado", "realizado")
             fin = ev.get("fin") or ev.get("inicio")
             if fin is not None and not ev.get("recurrencia"):
@@ -335,7 +336,7 @@ async def _agenda_de(origenes: list[str] | None) -> dict | None:
         return None
     if not fechas and not confirmado:
         return {}
-    return {"fecha": max(fechas) if fechas else "", "confirmado": confirmado}
+    return {"fecha": max(fechas) if fechas else "", "confirmado": confirmado, "id": cual}
 
 
 async def en_tareas(entrada_id: int) -> dict | None:
@@ -352,20 +353,23 @@ async def _tareas_de(origenes: list[str] | None) -> dict | None:
     if tareas is None or origenes is None:
         return None
     abiertas = hechas = 0
+    pendiente = cualquiera = 0   # a cuál lleva el icono de la ficha: la primera pendiente manda sobre la primera hecha
     try:
         for ident in _ids_de(origenes, "tarea"):
             t = await tareas.tarea(int(ident)) if ident.isdigit() else None
             estado = str((t or {}).get("estado") or "")
             if not t or estado in ("descartada", "cancelada", "eliminada"):
                 continue
+            cualquiera = cualquiera or int(ident)
             if estado in ("hecha", "completada", "cerrada"):
                 hechas += 1
             else:
                 abiertas += 1
+                pendiente = pendiente or int(ident)
     except Exception:  # noqa: BLE001
         log.warning("No se pudo saber qué dicen las Tareas de los vínculos %s.", origenes, exc_info=True)
         return None
-    return {"abiertas": abiertas, "hechas": hechas}
+    return {"abiertas": abiertas, "hechas": hechas, "id": pendiente or cualquiera}
 
 
 async def lo_vinculado(entrada_id: int) -> dict:

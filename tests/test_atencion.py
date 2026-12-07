@@ -95,3 +95,37 @@ def test_recalcular_una_entrada():
     assert a.recalcular(e) is False   # idempotente
     e.requiere_atencion_fijada, e.requiere_atencion_razon = True, "Lo marcó Ana"
     assert a.recalcular(e) is True and (e.requiere_atencion, e.requiere_atencion_razon) == (True, "Lo marcó Ana")
+
+
+# NADA QUE HACER (2026-12-07): lo que no vence tampoco es «nos toca».
+def test_lo_marcado_para_conocimiento_no_es_nos_toca():
+    # No es respuesta —llega por primera vez— y hasta hoy eso bastaba para contarlo.
+    assert a.requiere_atencion(atencion="conocimiento", texto="Solicito una reunión") == (False, "Es para conocimiento")
+    assert a.requiere_atencion(atencion="responder", texto="Solicito una reunión")[0] is True
+    # Sin decidir la atención sí toca: alguien tiene que mirarlo.
+    assert a.requiere_atencion(atencion="", texto="Solicito una reunión")[0] is True
+
+
+def test_lo_que_pide_agendar_y_ya_esta_en_la_agenda_no_es_nos_toca():
+    assert a.requiere_atencion(atencion="agendar", agendada=True, texto="Invitación") == (False, "Ya está en la agenda")
+    assert a.requiere_atencion(atencion="agendar", agendada=False, texto="Invitación")[0] is True
+
+
+def test_el_analisis_sin_accion_vale_aunque_no_sea_respuesta():
+    assert a.requiere_atencion(ficha_extra={"accion_requerida": "Ninguna — solo conocimiento"}, texto="Oficio")[0] is False
+    assert a.requiere_atencion(ficha_extra={"accion_requerida": "Responder al remitente"}, texto="Oficio")[0] is True
+
+
+def test_una_persona_manda_sobre_nada_que_hacer():
+    # «Requiere atención: Sí» reabre lo que la regla dejaría fuera.
+    assert a.requiere_atencion(fijada=True, atencion="conocimiento") == (True, "Lo marcó una persona")
+
+
+def test_lo_que_no_hay_que_hacer_no_vence_y_dice_lo_mismo():
+    # Una sola regla para los dos lectores: la cifra y el aviso de vencidos no pueden discrepar.
+    for atencion, extra, agendada in (("conocimiento", {}, False), ("agendar", {}, True),
+                                      ("responder", {"accion_requerida": "Ninguna"}, False)):
+        nada, porque = a.nada_que_hacer(atencion=atencion, accion_requerida=extra.get("accion_requerida"), agendada=agendada)
+        assert nada is True
+        assert a.vence_sin_respuesta(requiere=True, atencion=atencion, accion_requerida=extra.get("accion_requerida"),
+                                     agendada=agendada) == (False, porque)

@@ -5,9 +5,12 @@ algo o que respondamos»).
 «Por atender» = abierto (nueva o en atención) Y requiere atención. El criterio, en este orden:
 
 1. Lo que fijó una persona («Requiere atención» sí o no en la ficha) manda.
-2. Lo que no es respuesta a un documento nuestro requiere atención, como siempre.
+2. Lo que NO HAY QUE HACER no la requiere, sea respuesta o no (2026-12-07, `nada_que_hacer`): lo marcado «para
+   conocimiento», lo que el análisis dice que no pide nada y lo que pide agendar y YA está en la agenda. Son las mismas
+   razones por las que su plazo vencido no se avisa.
+3. Lo que no es respuesta a un documento nuestro requiere atención, como siempre.
    Salvo la invitación o citación a un EVENTO que ya pasó (2026-11-25, punku/plazos.py): no hay qué hacer.
-3. Una RESPUESTA (vinculada a un documento propio, de categoría «respuesta» o con tipo de respuesta a un pedido) por
+4. Una RESPUESTA (vinculada a un documento propio, de categoría «respuesta» o con tipo de respuesta a un pedido) por
    omisión NO la requiere, salvo que pida algo al despacho: el análisis pegado anota `pedidos_al_despacho` o una acción
    requerida; una persona marcó qué hacer (agendar, opinar, interceder, responder); o, sin análisis, el texto pide algo en
    primera persona (una reunión, una opinión, información, una gestión, un plazo) quitadas las fórmulas de cortesía.
@@ -77,12 +80,32 @@ def _vacio(v: Any) -> bool:
     return v in (None, "", [], {}) or (isinstance(v, str) and not v.strip())
 
 
+# NADA QUE HACER (2026-12-07, Edison: «es demasiado que tengamos esa cantidad»; de los 257 «por atender», 55 estaban
+# marcados «para conocimiento»). Son las MISMAS tres razones por las que un plazo vencido no se avisa: si no hay nada
+# que responder, tampoco hay nada que atender. Hasta hoy solo las miraba el aviso de vencidos, y la cifra contaba como
+# «nos toca» documentos que una persona ya había marcado para leer y archivar.
+def nada_que_hacer(*, atencion: str = "", accion_requerida: Any = None, agendada: bool = False) -> tuple[bool, str]:
+    """(¿no hay nada que atender?, por qué, en una línea) de un recibido abierto. Pura. No mira si es respuesta: vale
+    igual para lo que llega por primera vez. Una persona lo reabre con «Requiere atención: Sí», que manda sobre esto."""
+    if (atencion or "") == "conocimiento":
+        return True, "Es para conocimiento"
+    if not _vacio(accion_requerida) and normalizar(str(accion_requerida)).startswith(ACCION_SIN_RESPUESTA):
+        return True, "El análisis no anota ninguna acción de la entidad"
+    if atencion == "agendar" and agendada:
+        return True, "Ya está en la agenda"
+    return False, ""
+
+
 def requiere_atencion(*, fijada: bool | None = None, razon_fijada: str = "", responde_a_documento_id: Any = None,
                       categoria: str = "", pedido: str = "", atencion: str = "", origen_atencion: str = "",
-                      ficha_extra: dict | None = None, texto: str = "") -> tuple[bool, str]:
+                      ficha_extra: dict | None = None, texto: str = "", agendada: bool = False) -> tuple[bool, str]:
     """(requiere atención, la razón en una línea; '' cuando no hay nada que explicar). Pura."""
     if fijada is not None:
         return bool(fijada), (razon_fijada or "Lo marcó una persona")[:300]
+    nada, porque = nada_que_hacer(atencion=atencion, accion_requerida=(ficha_extra or {}).get("accion_requerida"),
+                                  agendada=agendada)
+    if nada:
+        return False, porque
     if not es_respuesta(responde_a_documento_id, categoria, pedido):
         return True, ""
     if origen_atencion == "persona" and atencion and atencion != "conocimiento":
@@ -117,12 +140,9 @@ def vence_sin_respuesta(*, requiere: bool, atencion: str = "", accion_requerida:
     if not requiere:
         return False, "No requiere atención"
     if (atencion or "") in ATENCION_SIN_RESPUESTA:
-        return False, "Es para conocimiento"
-    if not _vacio(accion_requerida) and normalizar(str(accion_requerida)).startswith(ACCION_SIN_RESPUESTA):
-        return False, "El análisis no anota ninguna acción de la entidad"
-    if atencion == "agendar" and agendada:
-        return False, "Ya está en la agenda"
-    return True, ""
+        return False, "Es para conocimiento"   # aquí, a diferencia de `nada_que_hacer`, la atención sin decidir tampoco vence
+    nada, porque = nada_que_hacer(atencion=atencion, accion_requerida=accion_requerida, agendada=agendada)
+    return (False, porque) if nada else (True, "")
 
 
 def de_entrada(e) -> tuple[bool, str]:
@@ -140,7 +160,8 @@ def de_entrada(e) -> tuple[bool, str]:
         razon_fijada=(e.requiere_atencion_razon or "") if getattr(e, "requiere_atencion_fijada", None) is not None else "",
         responde_a_documento_id=e.responde_a_documento_id, categoria=e.categoria or "", pedido=e.pedido or "",
         atencion=e.atencion or "", origen_atencion=str((e.origen_campos or {}).get("atencion") or ""),
-        ficha_extra=e.ficha_extra or {}, texto=e.texto or "")
+        ficha_extra=e.ficha_extra or {}, texto=e.texto or "",
+        agendada=bool(plazos.de_la_agenda(e).get("confirmado")))
 
 
 def recalcular(e) -> bool:

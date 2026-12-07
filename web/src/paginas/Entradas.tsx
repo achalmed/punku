@@ -155,8 +155,11 @@ function FilaEntrada({ e, activa, hoy, orden, alElegir }: { e: Entrada; activa: 
           {/* ¿Su aviso sigue en el grupo de Telegram? (2026-12-07). FUERA DEL FLUJO, dentro del `pr: 1.75` que la fila
               ya reserva: no le quita ancho a nada, así que ninguna fila crece un renglón por llevarla, y queda
               alineada de fila en fila para recorrer la lista de un vistazo. En el flujo apretaba lo de al lado y a
-              375 px el borde la cortaba (las dos cosas, vistas en pantalla el 2026-12-07). */}
-          <MarcaCopiaTelegram copias={e.copias_telegram} fecha={fechaCorta} sx={{ position: 'absolute', right: '-11px', top: 0 }} />
+              375 px el borde la cortaba (las dos cosas, vistas en pantalla el 2026-12-07).
+              `right: 0` y no `-11px`: colgada fuera del relleno caía justo en el carril de la barra de desplazamiento,
+              que la tapaba fila tras fila (2026-12-07, Edison: «la barra está tapando los puntos»). La barra tiene su
+              propio carril reservado abajo (`scrollbarGutter`), así que ya no se pisan. */}
+          <MarcaCopiaTelegram copias={e.copias_telegram} fecha={fechaCorta} sx={{ position: 'absolute', right: 0, top: 0 }} />
         </Typography>
         {/* Las etiquetas, tenues (2026-11-10): las puestas a mano con su punto; las automáticas, con borde punteado. */}
         <MarcasEtiquetas ids={e.etiquetas} autos={e.etiquetas_auto} />
@@ -518,8 +521,10 @@ function Entradas() {
   )
 
   const nota = notaDeBusqueda(busqueda, total)
+  // `scrollbarGutter: stable`: el carril de la barra se reserva siempre, esté o no, así que nada de la fila queda
+  // debajo de ella y la lista no se mueve un pelo al aparecer (2026-12-07, Edison: «la barra está tapando los puntos»).
   const listaVista = (
-    <Desplazable ref={desplazable} sx={{ flex: 1, bgcolor: 'background.paper' }}>
+    <Desplazable ref={desplazable} sx={{ flex: 1, bgcolor: 'background.paper', scrollbarGutter: 'stable' }}>
       {lista === null && <LinearProgress />}
       {lista && (
         <Box sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 1, px: 2, py: 0.75, borderBottom: '1px solid', borderColor: 'divider', position: 'sticky', top: 0, zIndex: 1, bgcolor: 'background.paper' }}>

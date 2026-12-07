@@ -1,31 +1,39 @@
 /**
- * Lo que el recibido YA TIENE, en marcas cortas (2026-12-07, Edison: «que haya un indicativo que me haga entender que ya
- * están en la agenda o en la tarea, para saber si ya está en agenda o todavía falta» y «la misma lógica, un indicativo
- * que me permita saber si ya está en telegram o fue removido»). Puro: la pantalla solo lo dibuja.
+ * Lo que el recibido YA TIENE en la Agenda y en Tareas, para pintarlo EN SU ICONO (2026-12-07, Edison: «esa información
+ * debe ser como una notificación en el icono, no aparte en el cuadro, porque nadie va a leer; por eso debemos aprovechar
+ * solo el icono, que cuando pase con el puntero muestre esa información y cuando haga clic lleve a esa agenda si ya está
+ * en agenda y, si no existe, permitir crear uno nuevo»). Antes era una línea de texto bajo los botones; la línea se leía
+ * poco y el icono de al lado seguía creando uno nuevo aunque ya hubiera. Puro: la pantalla solo lo dibuja.
  *
- * Tres reglas de lectura, y de ellas sale todo lo demás:
- *  - «no se pudo saber» no se dice. Cuando Tareas y Agenda no está montada o falló, la API manda `null` y aquí no sale
- *    marca: callar es mejor que afirmar que falta algo que quizá está.
- *  - solo se nombra lo que viene al caso. La Agenda se nombra si el recibido pide fecha o ya la tiene; nunca en un
- *    recibido que solo había que responder.
- *  - el «·» separa marcas y nada más: dentro de una se dice «el <fecha>», para que la línea no se lea doble.
- *  - lo que falta va marcado (`falta`) y lo hecho va tenue: el ojo busca lo pendiente, no el inventario.
+ * Cuatro reglas de lectura, y de ellas sale todo lo demás:
+ *  - «no se pudo saber» no se dice. Cuando Tareas y Agenda no está montada o falló, la API manda `null` y el icono queda
+ *    como siempre: callar es mejor que afirmar que falta algo que quizá está.
+ *  - solo se nombra lo que viene al caso. La Agenda avisa que falta si el recibido PIDE fecha; nunca en uno que solo
+ *    había que responder.
+ *  - lo que falta se marca y lo hecho va tenue: el ojo busca lo pendiente, no el inventario.
+ *  - el globo dice el estado Y a dónde lleva tocarlo, porque la misma tecla hace dos cosas distintas según lo que haya.
  */
 
-/** Una marca: su clave (para la lista de React), lo que se lee, si es un pendiente y por qué está ahí. */
-export interface Marca {
-  clave: string
+/** Qué enseña un icono. `calla`: nada que decir, se comporta como siempre (crear). */
+export type Senal = 'calla' | 'tiene' | 'falta' | 'hecho'
+
+/** El indicativo de un icono: qué enseña, qué dice al pasar el puntero, cuántos son y a cuál lleva (0 = no hay: crea). */
+export interface Indicativo {
+  senal: Senal
   texto: string
-  falta?: boolean
-  porque: string
+  cuantos: number
+  id: number
 }
 
-/** Lo mínimo que una marca necesita saber del recibido. */
+/** Lo mínimo que un indicativo necesita saber del recibido. */
 export interface ParaMarcas {
   /** `EstadoEntrada` de `modelo.ts`; aquí suelto para que el módulo no importe nada y se pruebe solo. */
   estado?: string
   atencion?: string
-  vinculado?: { agenda: { fecha?: string; confirmado?: boolean } | null; tareas: { abiertas: number; hechas: number } | null }
+  vinculado?: {
+    agenda: { fecha?: string; confirmado?: boolean; id?: number } | null
+    tareas: { abiertas: number; hechas: number; id?: number } | null
+  }
 }
 
 const ABIERTA = ['nueva', 'en_atencion']
@@ -34,31 +42,36 @@ const ABIERTA = ['nueva', 'en_atencion']
 const dia = (iso?: string | null) =>
   /^\d{4}-\d{2}-\d{2}/.test(iso ?? '') ? `${iso!.slice(8, 10)}/${iso!.slice(5, 7)}/${iso!.slice(0, 4)}` : ''
 
-export const marcasDe = (f: ParaMarcas): Marca[] => {
-  const salida: Marca[] = []
-  const abierta = ABIERTA.includes(f.estado ?? 'nueva')
-  const agenda = f.vinculado?.agenda
-  // La Agenda: si ya tiene actividad se dice cuándo; si la pide y no la tiene, falta. Lo cerrado ya no se agenda.
-  if (agenda && (agenda.fecha || agenda.confirmado)) {
-    const cuando = dia(agenda.fecha)
-    salida.push({ clave: 'agenda', texto: cuando ? `En la agenda el ${cuando}` : 'En la agenda',
-      porque: agenda.confirmado ? 'la actividad está confirmada en la Agenda' : 'la fecha está propuesta, sin confirmar' })
-  } else if (agenda && abierta && f.atencion === 'agendar') {
-    salida.push({ clave: 'agenda', texto: 'Falta agendar', falta: true, porque: 'pide una fecha y no tiene ninguna actividad en la Agenda' })
+const CALLA_AGENDA: Indicativo = { senal: 'calla', texto: 'Agendar', cuantos: 0, id: 0 }
+const CALLA_TAREA: Indicativo = { senal: 'calla', texto: 'Crear tarea', cuantos: 0, id: 0 }
+
+/** El icono de la Agenda: si ya tiene actividad dice cuándo y lleva a ella; si la pide y no la tiene, avisa. */
+export const deLaAgenda = (f: ParaMarcas): Indicativo => {
+  const a = f.vinculado?.agenda
+  if (!a) return CALLA_AGENDA
+  if (a.fecha || a.confirmado) {
+    const cuando = dia(a.fecha)
+    const que = cuando ? `En la agenda el ${cuando}` : 'En la agenda'
+    const como = a.confirmado ? 'confirmada' : 'con la fecha propuesta, sin confirmar'
+    return { senal: 'tiene', texto: `${que}, ${como}. Tóquelo para abrirla.`, cuantos: 1, id: a.id ?? 0 }
   }
-  // Las tareas: cuántas quedan por hacer. Si todas están hechas se dice, para no leerlo como «sin tarea».
+  if (ABIERTA.includes(f.estado ?? 'nueva') && f.atencion === 'agendar') {
+    return { senal: 'falta', texto: 'Falta agendar: pide una fecha y no tiene ninguna actividad. Tóquelo para agendarla.', cuantos: 0, id: 0 }
+  }
+  return CALLA_AGENDA
+}
+
+/** El icono de Tareas: cuántas quedan por hacer y a cuál lleva; si todas están hechas se dice, para no leerlo como «sin tarea». */
+export const deLasTareas = (f: ParaMarcas): Indicativo => {
   const t = f.vinculado?.tareas
-  if (t && t.abiertas > 0) {
-    salida.push({ clave: 'tareas', texto: t.abiertas === 1 ? '1 tarea pendiente' : `${t.abiertas} tareas pendientes`,
-      porque: 'tareas vinculadas al recibido que siguen abiertas' })
-  } else if (t && t.hechas > 0) {
-    salida.push({ clave: 'tareas', texto: t.hechas === 1 ? 'Tarea hecha' : `${t.hechas} tareas hechas`, porque: 'no queda ninguna tarea abierta' })
-  } else if (t && abierta) {
-    salida.push({ clave: 'tareas', texto: 'Sin tarea', porque: 'nadie creó una tarea para este recibido' })
+  if (!t) return CALLA_TAREA
+  if (t.abiertas > 0) {
+    const que = t.abiertas === 1 ? '1 tarea pendiente' : `${t.abiertas} tareas pendientes`
+    return { senal: 'falta', texto: `${que}. Tóquelo para abrirla.`, cuantos: t.abiertas, id: t.id ?? 0 }
   }
-  // El aviso del chat NO se marca aquí (2026-12-07): lo dice `EstadoTelegram`, justo debajo de esta línea en la ficha,
-  // que sí distingue «sigue en el grupo» de «lo tuvo y se quitó, el <fecha>» y de «nunca salió» —el chat guarda esa
-  // constancia desde que `quitar_de_telegram` sella `quitado_en`—. Una marca que dijera «no se envió, o lo borraron»
-  // contradiría a la de al lado, que lo sabe.
-  return salida
+  if (t.hechas > 0) {
+    const que = t.hechas === 1 ? 'Tarea hecha' : `Las ${t.hechas} tareas están hechas`
+    return { senal: 'hecho', texto: `${que}. Tóquelo para abrirla.`, cuantos: 0, id: t.id ?? 0 }
+  }
+  return CALLA_TAREA
 }

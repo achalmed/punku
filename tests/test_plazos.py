@@ -171,8 +171,9 @@ def test_lo_vinculado_dice_la_agenda_y_las_tareas_con_un_solo_de_nodo(monkeypatc
     monkeypatch.setattr(tiqsi.modulo, "opcional",
                         lambda n: {"vinculos.v1": Vinculos(), "agenda.v1": Agenda(), "tareas.v1": Tareas()}.get(n))
     dice = asyncio.run(plazos.lo_vinculado(5))
-    assert dice["agenda"] == {"fecha": "2026-12-12", "confirmado": True}
-    assert dice["tareas"] == {"abiertas": 1, "hechas": 1}
+    # Con el `id` a cuál lleva el icono de la ficha (2026-12-07): el primer evento en pie y la primera tarea PENDIENTE.
+    assert dice["agenda"] == {"fecha": "2026-12-12", "confirmado": True, "id": 9}
+    assert dice["tareas"] == {"abiertas": 1, "hechas": 1, "id": 3}
     assert veces == ["entrada:5"]
 
 

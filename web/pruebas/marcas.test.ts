@@ -1,45 +1,53 @@
-// Pruebas de las marcas de lo que el recibido ya tiene (2026-12-07). Desde la raíz:
+// Pruebas de los indicativos de la Agenda y de Tareas en sus iconos (2026-12-07). Desde la raíz:
 //   npm run web:pruebas
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { marcasDe } from '../src/componentes/entradas/marcas.ts'
+import { deLaAgenda, deLasTareas, type ParaMarcas } from '../src/componentes/entradas/marcas.ts'
 
-const textos = (f: Parameters<typeof marcasDe>[0]) => marcasDe(f).map((m) => m.texto)
-
-test('lo que no se pudo saber no deja marca', () => {
-  assert.deepEqual(textos({ estado: 'nueva', atencion: 'agendar', vinculado: { agenda: null, tareas: null } }), [])
-  assert.deepEqual(textos({ estado: 'nueva' }), [])
+test('lo que no se pudo saber deja el icono como siempre', () => {
+  const sinSaber: ParaMarcas = { estado: 'nueva', atencion: 'agendar', vinculado: { agenda: null, tareas: null } }
+  assert.equal(deLaAgenda(sinSaber).senal, 'calla')
+  assert.equal(deLasTareas(sinSaber).senal, 'calla')
+  assert.equal(deLaAgenda({ estado: 'nueva' }).senal, 'calla')
+  // Y «calla» dice lo de siempre: el icono crea.
+  assert.equal(deLaAgenda({ estado: 'nueva' }).texto, 'Agendar')
+  assert.equal(deLasTareas({ estado: 'nueva' }).texto, 'Crear tarea')
 })
 
-test('la agenda solo se nombra si la pide o ya la tiene', () => {
+test('la agenda solo avisa que falta si el recibido pide fecha', () => {
   const sin = { agenda: {}, tareas: null }
-  assert.deepEqual(textos({ estado: 'nueva', atencion: 'responder', vinculado: sin }), [])
-  assert.deepEqual(textos({ estado: 'nueva', atencion: 'agendar', vinculado: sin }), ['Falta agendar'])
-  assert.deepEqual(textos({ estado: 'archivada', atencion: 'agendar', vinculado: sin }), [])
-  assert.deepEqual(textos({ estado: 'nueva', atencion: 'responder', vinculado: { agenda: { fecha: '2026-12-12', confirmado: true }, tareas: null } }),
-    ['En la agenda el 12/12/2026'])
+  assert.equal(deLaAgenda({ estado: 'nueva', atencion: 'responder', vinculado: sin }).senal, 'calla')
+  assert.equal(deLaAgenda({ estado: 'nueva', atencion: 'agendar', vinculado: sin }).senal, 'falta')
+  // Lo cerrado ya no se agenda.
+  assert.equal(deLaAgenda({ estado: 'archivada', atencion: 'agendar', vinculado: sin }).senal, 'calla')
 })
 
-test('falta agendar es un pendiente; estar en la agenda, no', () => {
-  assert.equal(marcasDe({ estado: 'nueva', atencion: 'agendar', vinculado: { agenda: {}, tareas: null } })[0].falta, true)
-  assert.equal(marcasDe({ estado: 'nueva', atencion: 'agendar', vinculado: { agenda: { confirmado: true }, tareas: null } })[0].falta, undefined)
+test('estar en la agenda dice cuándo y a cuál lleva', () => {
+  const i = deLaAgenda({ estado: 'nueva', atencion: 'responder',
+    vinculado: { agenda: { fecha: '2026-12-12', confirmado: true, id: 9 }, tareas: null } })
+  assert.equal(i.senal, 'tiene')
+  assert.equal(i.id, 9)
+  assert.match(i.texto, /En la agenda el 12\/12\/2026, confirmada/)
+  // Sin confirmar se dice, para no prometer lo que la Agenda no asegura.
+  assert.match(deLaAgenda({ vinculado: { agenda: { fecha: '2026-12-12' }, tareas: null } }).texto, /sin confirmar/)
 })
 
-test('las tareas dicen cuántas quedan, y «sin tarea» solo mientras está abierta', () => {
-  const t = (tareas: { abiertas: number; hechas: number }, estado: 'nueva' | 'archivada' = 'nueva') =>
-    textos({ estado, vinculado: { agenda: null, tareas } })
-  assert.deepEqual(t({ abiertas: 1, hechas: 2 }), ['1 tarea pendiente'])
-  assert.deepEqual(t({ abiertas: 3, hechas: 0 }), ['3 tareas pendientes'])
-  assert.deepEqual(t({ abiertas: 0, hechas: 1 }), ['Tarea hecha'])
-  assert.deepEqual(t({ abiertas: 0, hechas: 0 }), ['Sin tarea'])
-  assert.deepEqual(t({ abiertas: 0, hechas: 0 }, 'archivada'), [])
+test('las tareas dicen cuántas quedan, si están hechas y a cuál llevan', () => {
+  const t = (tareas: { abiertas: number; hechas: number; id?: number }) => deLasTareas({ estado: 'nueva', vinculado: { agenda: null, tareas } })
+  assert.equal(t({ abiertas: 1, hechas: 2, id: 4 }).senal, 'falta')
+  assert.equal(t({ abiertas: 1, hechas: 2, id: 4 }).cuantos, 1)
+  assert.equal(t({ abiertas: 1, hechas: 2, id: 4 }).id, 4)
+  assert.match(t({ abiertas: 3, hechas: 0 }).texto, /3 tareas pendientes/)
+  // Hecha no es pendiente y tampoco es «sin tarea»: se ve distinto y lleva a la tarea.
+  assert.equal(t({ abiertas: 0, hechas: 1, id: 7 }).senal, 'hecho')
+  assert.equal(t({ abiertas: 0, hechas: 1, id: 7 }).id, 7)
+  assert.equal(t({ abiertas: 0, hechas: 0 }).senal, 'calla')
 })
 
 // El aviso del chat NO se marca aquí desde el 2026-12-07: lo dice `EstadoTelegram` en la ficha, que distingue «sigue
-// en el grupo» de «se quitó el <fecha>» y de «nunca salió». Esta línea solo habla de la agenda y las tareas.
+// en el grupo» de «se quitó el <fecha>» y de «nunca salió». Este módulo solo habla de la agenda y las tareas.
 test('lo que no sabe no lo inventa: ni rastro del aviso del chat', () => {
-  // Con las tareas sabidas se dice lo de las tareas y NADA del chat: ni «Avisado», ni «Sin aviso».
-  assert.deepEqual(textos({ estado: 'nueva', vinculado: { agenda: null, tareas: { abiertas: 0, hechas: 0 } } }), ['Sin tarea'])
-  // Y sin nada que decir, la línea no aparece: no hay marca de relleno.
-  assert.deepEqual(textos({ estado: 'nueva' }), [])
+  const f: ParaMarcas = { estado: 'nueva', vinculado: { agenda: null, tareas: { abiertas: 0, hechas: 0 } } }
+  assert.equal(deLasTareas(f).senal, 'calla')
+  assert.equal(deLaAgenda(f).senal, 'calla')
 })

@@ -20,14 +20,30 @@ import DialogContent from '@mui/material/DialogContent'
 import DialogTitle from '@mui/material/DialogTitle'
 import MenuItem from '@mui/material/MenuItem'
 import TextField from '@mui/material/TextField'
+import IconButton from '@mui/material/IconButton'
+import ToggleButton from '@mui/material/ToggleButton'
+import ToggleButtonGroup from '@mui/material/ToggleButtonGroup'
+import ContentCopyIcon from '@mui/icons-material/ContentCopy'
+import Tooltip from '@mui/material/Tooltip'
 import Typography from '@mui/material/Typography'
 import { PALETA, api } from '@qillqa/tiqsi'
 import type { MiembroEquipo } from './apoyo'
-import { FilaCopiar } from './PanelMesaVirtual'
 import RemitenteAlDirectorio from './RemitenteAlDirectorio'
+import { copiarTexto } from '../mesa/modelo'
 import { ATENCIONES, fechaCorta, revisionVigente, type FichaCompleta, type RevisionFicha } from './modelo'
 
 type Avisar = (tipo: 'success' | 'error' | 'info', texto: string) => void
+
+/** Las tres fases de un recibido, como las ve quien lo atiende. «Atendida» reúne los dos estados cerrados: `respondida`
+ *  (se contestó con un documento, lo pone la Gestión documental sola) y `archivada` (se atendió de otro modo y lo dice
+ *  una persona), porque para quien mira la bandeja son lo mismo: ya no le toca (2026-12-07). */
+type Fase = 'nueva' | 'en_atencion' | 'atendida'
+const FASES: Record<Fase, { etiqueta: string; ayuda: string; dicho: string }> = {
+  nueva: { etiqueta: 'Por atender', ayuda: 'Nadie lo ha tomado todavía: cuenta en «nos toca».', dicho: 'Vuelve a estar por atender.' },
+  en_atencion: { etiqueta: 'En atención', ayuda: 'Alguien lo está viendo; sigue contando en «nos toca».', dicho: 'En atención.' },
+  atendida: { etiqueta: 'Atendido', ayuda: 'Ya se atendió, con documento o de otro modo (una llamada, una reunión, una gestión): deja de contar en «nos toca».', dicho: 'Marcado como atendido.' },
+}
+const faseDe = (estado: string): Fase => (estado === 'nueva' || estado === 'en_atencion' ? estado : 'atendida')
 
 
 /** «14/10/2026 15:20» de un instante, en la hora de quien mira; una fecha sola, «14/10/2026». */
@@ -59,6 +75,7 @@ export default function PanelRecepcion({
   const [ocupado, setOcupado] = useState(false)
   const [error, setError] = useState('')
   const abierta = ficha.estado === 'nueva' || ficha.estado === 'en_atencion'
+  const fase = faseDe(ficha.estado)
 
   const abrir = (d: 'asignar') => {
     setDialogo(d)
@@ -97,27 +114,104 @@ export default function PanelRecepcion({
     }
   }
 
+  // La tarjeta del remitente: una sola rejilla para quien firma y para los cargos del Directorio, así las tres columnas
+  // quedan a plomo y la tarjeta se lee como una sola cosa (2026-12-07).
+  const REJILLA = { display: 'grid', gridTemplateColumns: '116px minmax(0, 1fr) auto', columnGap: 1, alignItems: 'center', py: 0.3 }
+  const Linea = ({ rotulo, valor, fuerte, vacio, accion }: {
+    rotulo: string; valor?: string | null; fuerte?: boolean; vacio?: string; accion?: React.ReactNode
+  }) => {
+    if (!valor && !vacio) return null
+    return (
+      <Box sx={REJILLA}>
+        <Typography variant="caption" color="text.secondary">{rotulo}</Typography>
+        <Typography variant="body2" sx={{ wordBreak: 'break-word', fontWeight: fuerte ? 600 : 400, color: valor ? 'text.primary' : 'text.disabled' }}>
+          {valor || vacio}
+        </Typography>
+        {accion ?? (valor ? (
+          <Tooltip title={`Copiar ${rotulo.toLowerCase()}`}>
+            <IconButton size="small" aria-label={`Copiar ${rotulo.toLowerCase()}`}
+              onClick={() => void copiarTexto(valor).then((ok) => alAvisar(ok ? 'info' : 'error', ok ? `${rotulo} copiado.` : 'No se pudo copiar.'))}>
+              <ContentCopyIcon sx={{ fontSize: 16 }} />
+            </IconButton>
+          </Tooltip>
+        ) : <span />)}
+      </Box>
+    )
+  }
+
+  // El cargo del documento frente a los dos del Directorio, el de la INSTITUCIÓN y el de la ORGANIZACIÓN (junta,
+  // sindicato, frente; 2026-11-08, Edison: «comparar y elegir»): se usa uno de ellos, se guarda el del documento en el
+  // Directorio (en la institución o en la organización) o se mantienen los dos; el aviso no vuelve a salir. El cargo del
+  // documento NO se repite aquí: es el de la línea «Cargo» de arriba, en esta misma tarjeta (2026-12-07).
+  const cargoEnDisputa = (() => {
+    if (!ficha.remitente_persona_id || ficha.remitente_contacto_distinto || ficha.remitente_cargo_directorio === undefined || !ficha.remitente_cargo) return null
+    const plano = (t?: string) => (t ?? '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim()
+    const doc = ficha.remitente_cargo
+    const inst = ficha.remitente_cargo_directorio ?? ''
+    const org = ficha.remitente_cargo_organizacion ?? ''
+    if ([inst, org].some((c) => c && plano(c) === plano(doc)) || ficha.cargo_conciliado === doc) return null
+    const delDirectorio = (rotulo: string, valor: string, campo: 'cargo' | 'organizacion_cargo') => (
+      <Linea rotulo={rotulo} valor={valor} vacio="sin cargo"
+        accion={!soloLectura && valor
+          ? <Button size="small" disabled={ocupado} onClick={() => void sincronizar('del_directorio', campo)}>Usar este</Button>
+          : <span />} />
+    )
+    return (
+      <Box sx={{ mt: 1, pt: 1, borderTop: '1px solid', borderColor: 'divider' }}>
+        <Typography variant="caption" color="text.secondary" component="div" sx={{ mb: 0.25 }}>
+          El cargo de arriba no coincide con el del Directorio. Elija cuál vale:
+        </Typography>
+        {delDirectorio('Directorio · institución', inst, 'cargo')}
+        {delDirectorio('Directorio · organización', org, 'organizacion_cargo')}
+        {!soloLectura && (
+          <Box sx={{ display: 'flex', gap: 0.75, flexWrap: 'wrap', mt: 0.75 }}>
+            <Button size="small" variant="outlined" disabled={ocupado} onClick={() => void sincronizar('al_directorio', 'organizacion_cargo')}>Guardar en la organización</Button>
+            <Button size="small" variant="outlined" disabled={ocupado} onClick={() => void sincronizar('al_directorio', 'cargo')}>Guardar en la institución</Button>
+            <Button size="small" color="inherit" disabled={ocupado} onClick={() => void sincronizar('mantener', 'cargo')}>Mantener los dos</Button>
+          </Box>
+        )}
+      </Box>
+    )
+  })()
+
   const historia = [...(ficha.historia ?? [])].reverse()
   const nombre = (id: number | null | undefined) => equipo.find((m) => m.id === id)?.nombre_completo ?? ''
   const remitenteEnCabecera = Boolean(ficha.remitente)
 
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-      {!soloLectura && abierta && (
+      {!soloLectura && (
         // Quién lo atiende, junto a Asignar; la vía y quién lo registró los dice la historia (2026-11-08: antes, dos veces).
         <Box sx={{ display: 'flex', gap: 0.75, flexWrap: 'wrap', alignItems: 'center' }}>
-          <Typography variant="body2" color={ficha.responsable ? 'text.primary' : 'text.secondary'} sx={{ mr: 0.5 }}>
-            {ficha.responsable ? `A cargo de ${ficha.responsable}` : 'Sin responsable'}
-          </Typography>
-          {/* Delineado aunque falte responsable: la acción rellena de la ficha es «Responder» (Von Restorff, 2026-11-13). */}
-          <Button size="small" variant="outlined" onClick={() => abrir('asignar')}>
-            {ficha.responsable_id ? 'Reasignar' : 'Asignar'}
-          </Button>
-          {ficha.estado === 'nueva' && (
-            <Button size="small" variant="outlined" disabled={ocupado}
-              onClick={() => void guardar({ estado: 'en_atencion' }, 'En atención.')}>
-              En atención
-            </Button>
+          {abierta && (
+            <>
+              <Typography variant="body2" color={ficha.responsable ? 'text.primary' : 'text.secondary'} sx={{ mr: 0.5 }}>
+                {ficha.responsable ? `A cargo de ${ficha.responsable}` : 'Sin responsable'}
+              </Typography>
+              {/* Delineado aunque falte responsable: la acción rellena de la ficha es «Responder» (Von Restorff, 2026-11-13). */}
+              <Button size="small" variant="outlined" onClick={() => abrir('asignar')}>
+                {ficha.responsable_id ? 'Reasignar' : 'Asignar'}
+              </Button>
+            </>
+          )}
+          {/* En qué fase va, en tres (2026-12-07, Edison: «debe haber una opción para marcar como atendido, por atender,
+              o en atención; algo así también puede ser en tres fases»). Lo que la regla no puede saber —se atendió por
+              teléfono, en una reunión, con una gestión— lo dice aquí una persona, y el recibido deja de contar como
+              «nos toca». Siempre visible, también cerrado: marcar por error se deshace volviendo a «Por atender». */}
+          <ToggleButtonGroup size="small" exclusive value={fase} disabled={ocupado}
+            onChange={(_, v: Fase | null) => {
+              if (!v || v === fase) return
+              const estado = v === 'atendida' ? 'archivada' : v
+              void guardar({ estado }, FASES[v].dicho)
+            }}>
+            {(Object.keys(FASES) as Fase[]).map((f) => (
+              <Tooltip key={f} title={FASES[f].ayuda}>
+                <ToggleButton value={f} sx={{ textTransform: 'none', py: 0.25 }}>{FASES[f].etiqueta}</ToggleButton>
+              </Tooltip>
+            ))}
+          </ToggleButtonGroup>
+          {ficha.estado === 'respondida' && (
+            <Typography variant="caption" color="text.secondary">Atendido con un documento de respuesta.</Typography>
           )}
           {/* «Eliminar» vive en la cabecera (2026-11-08: antes también aquí). */}
         </Box>
@@ -151,9 +245,17 @@ export default function PanelRecepcion({
             </Alert>
           )
         })()}
-        <FilaCopiar rotulo="Nombre" valor={ficha.remitente} alAvisar={alAvisar} />
-        <FilaCopiar rotulo="Cargo" valor={ficha.remitente_cargo} alAvisar={alAvisar} />
-        <FilaCopiar rotulo="Institución" valor={ficha.remitente_institucion_nombre} alAvisar={alAvisar} />
+        {/* UNA tarjeta llana con quién firma y, si hace falta, la elección del cargo (2026-12-07, Edison: «esa información
+            arriba ponerla en el cuadro de abajo, incluso su opción de copiar, porque parecen duplicados cuando son dos
+            partes; que sea una tarjeta llana»). Antes el nombre y el cargo iban sueltos arriba y el cuadro de abajo volvía
+            a mostrar el cargo bajo el rótulo «Este documento»: el mismo dato dos veces, en dos cajas. Ahora el cargo se
+            lee una sola vez —el de arriba ES el del documento— y debajo, solo cuando discrepan, los del Directorio. */}
+        <Box sx={{ p: 1.25, borderRadius: 2, border: '1px solid', borderColor: 'divider' }}>
+          <Linea rotulo="Nombre" valor={ficha.remitente} fuerte />
+          <Linea rotulo="Cargo" valor={ficha.remitente_cargo} />
+          <Linea rotulo="Institución" valor={ficha.remitente_institucion_nombre} />
+          {cargoEnDisputa}
+        </Box>
         {!remitenteEnCabecera && !ficha.remitente_institucion_nombre && (
           <Typography variant="body2" color="text.secondary">Sin identificar: complételo en «Ficha» o pegue el resultado del prompt.</Typography>
         )}
@@ -163,43 +265,6 @@ export default function PanelRecepcion({
             Está enlazado a {ficha.remitente_contacto_distinto}, que no es quien firma. Use «enlazar con otro» abajo.
           </Typography>
         )}
-        {/* El cargo del documento frente a los dos del Directorio, el de la INSTITUCIÓN y el de la ORGANIZACIÓN (junta,
-            sindicato, frente; 2026-11-08, Edison: «comparar y elegir»): se usa uno de ellos aquí, se guarda el del documento en
-            el Directorio (en la institución o en la organización) o se mantienen los dos; el aviso no vuelve a salir. */}
-        {(() => {
-          if (!ficha.remitente_persona_id || ficha.remitente_contacto_distinto || ficha.remitente_cargo_directorio === undefined || !ficha.remitente_cargo) return null
-          const plano = (t?: string) => (t ?? '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim()
-          const doc = ficha.remitente_cargo
-          const inst = ficha.remitente_cargo_directorio ?? ''
-          const org = ficha.remitente_cargo_organizacion ?? ''
-          if ([inst, org].some((c) => c && plano(c) === plano(doc)) || ficha.cargo_conciliado === doc) return null
-          const fila = (rotulo: string, valor: string, campo: 'cargo' | 'organizacion_cargo') => (
-            <Box sx={{ display: 'grid', gridTemplateColumns: '170px minmax(0, 1fr) auto', columnGap: 1, alignItems: 'center', py: 0.25 }}>
-              <Typography variant="caption" color="text.secondary">{rotulo}</Typography>
-              <Typography variant="body2" sx={{ color: valor ? 'text.primary' : 'text.disabled' }}>{valor || 'sin cargo'}</Typography>
-              {!soloLectura && valor ? <Button size="small" disabled={ocupado} onClick={() => void sincronizar('del_directorio', campo)}>Usar este</Button> : <span />}
-            </Box>
-          )
-          return (
-            <Box sx={{ mt: 1, p: 1.25, borderRadius: 2, border: '1px solid', borderColor: 'divider', bgcolor: 'action.hover' }}>
-              <Typography variant="body2" sx={{ mb: 0.5 }}>El cargo no coincide con el del Directorio. Elija cuál vale:</Typography>
-              <Box sx={{ display: 'grid', gridTemplateColumns: '170px minmax(0, 1fr) auto', columnGap: 1, alignItems: 'center', py: 0.25 }}>
-                <Typography variant="caption" color="text.secondary">Este documento</Typography>
-                <Typography variant="body2" sx={{ fontWeight: 600 }}>{doc}</Typography>
-                <span />
-              </Box>
-              {fila('Directorio · institución', inst, 'cargo')}
-              {fila(`Directorio · organización${ficha.remitente_organizacion ? ` (${ficha.remitente_organizacion})` : ''}`, org, 'organizacion_cargo')}
-              {!soloLectura && (
-                <Box sx={{ display: 'flex', gap: 0.75, flexWrap: 'wrap', mt: 0.75 }}>
-                  <Button size="small" variant="outlined" disabled={ocupado} onClick={() => void sincronizar('al_directorio', 'organizacion_cargo')}>Guardar en la organización</Button>
-                  <Button size="small" variant="outlined" disabled={ocupado} onClick={() => void sincronizar('al_directorio', 'cargo')}>Guardar en la institución</Button>
-                  <Button size="small" color="inherit" disabled={ocupado} onClick={() => void sincronizar('mantener', 'cargo')}>Mantener los dos</Button>
-                </Box>
-              )}
-            </Box>
-          )
-        })()}
       </Box>
       {remitenteEnCabecera && (
         <RemitenteAlDirectorio entradaId={ficha.id} soloLectura={soloLectura} mesa={false} alCambiar={alCambiar} alAvisar={alAvisar} />

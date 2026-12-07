@@ -70,6 +70,13 @@ export default function FichaAnexo({ valor, alCambiar, nombre, papel, vacia, alV
     }
   }
 
+  // Cuántos datos del NÚCLEO del anexo quedaron sin leer. Las de relleno (referencia, plazo, observaciones) no cuentan:
+  // un anexo puede no citar nada ni pedir nada y estar completo. Con la mitad en blanco, el envío fue demasiado largo
+  // para una sola corrida y lo que corresponde es correr el prompt sobre este archivo solo (2026-12-07).
+  const NUCLEO: (keyof FichaDeArchivo)[] = ['documento', 'clase', 'fecha_documento', 'remitente', 'remitente_cargo',
+    'remitente_institucion', 'dirigido_a', 'asunto', 'resumen']
+  const faltan = NUCLEO.filter((c) => !String(valor[c] ?? '').trim()).length
+
   const d = (clave: keyof FichaDeArchivo, etiqueta: string, extra: object = {}) => (
     <Dato clave={clave} etiqueta={etiqueta} valor={valor[clave] ?? ''}
       alCambiar={(v) => alCambiar({ [clave]: v } as Partial<FichaDeArchivo>)} {...extra} />
@@ -88,8 +95,10 @@ export default function FichaAnexo({ valor, alCambiar, nombre, papel, vacia, alV
       </Box>
       <Typography variant="caption" color="text.secondary">
         {vacia
-          ? 'El resultado del prompt no trajo la ficha de este anexo. Complete lo que haga falta; se registra con el documento principal.'
-          : 'Lo que el prompt leyó en este anexo. El canal, el plazo, el responsable y el aviso son del envío: están en el documento principal.'}
+          ? 'El resultado del prompt no trajo la ficha de este anexo. Córralo aparte con «Pegar para este anexo», o complete lo que haga falta; se registra con el documento principal.'
+          : faltan >= 5
+            ? `Quedaron ${faltan} datos sin leer en este anexo. Si el envío era largo, la corrida del conjunto no llegó hasta aquí: córralo aparte con «Pegar para este anexo».`
+            : 'Lo que el prompt leyó en este anexo. El canal, el plazo, el responsable y el aviso son del envío: están en el documento principal.'}
       </Typography>
 
       <FichaRevisable>

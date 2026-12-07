@@ -272,7 +272,11 @@ export interface FichaCompleta extends Entrada {
   ficha_extra?: Record<string, unknown>
   /** Qué tiene ya en Tareas y Agenda, preguntado en vivo (2026-12-07, punku/plazos.py `lo_vinculado`). `null` es «no se
    * pudo saber» —la pantalla calla—; `{}` en `agenda` es «no tiene ninguna actividad». */
-  vinculado?: { agenda: { fecha?: string; confirmado?: boolean } | null; tareas: { abiertas: number; hechas: number } | null }
+  vinculado?: {
+    /** `id`: a qué evento o tarea lleva su icono en la cabecera; 0 si no hay ninguno y lo que toca es crearlo. */
+    agenda: { fecha?: string; confirmado?: boolean; id?: number } | null
+    tareas: { abiertas: number; hechas: number; id?: number } | null
+  }
 }
 
 /** Un recibido en la papelera (2026-10-31). */

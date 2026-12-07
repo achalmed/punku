@@ -7,7 +7,8 @@
  *
  * Una línea tenue, no una tarjeta: en qué tema está el aviso y desde cuándo (o que no hay ninguno), el envío programado si
  * lo hay, y sus dos acciones. «Quitar de Telegram» saca del grupo la copia de ese aviso y NO TOCA NADA DE QILLQA (el aviso
- * sigue en el chat, el documento sigue igual); «Volver a enviar» abre la verificación del aviso (`ReenviarAviso`). Si el
+ * sigue en el chat, el documento sigue igual); «Enviar otro aviso» abre la verificación y manda uno NUEVO (`ReenviarAviso`;
+ * el anterior no se edita). Si el
  * chat todavía no sabe quitar la copia, la acción se ve apagada con su motivo: nunca da error.
  * `GET /api/entradas/{id}/aviso/mensajes` · `POST /api/entradas/{id}/aviso/quitar`.
  */
@@ -78,10 +79,13 @@ export default function EstadoTelegram({ entradaId, soloLectura = false, version
               </Button>
             </Box>
           </Tooltip>
-          <Tooltip title="Revisar el aviso y volver a enviarlo al chat y a Telegram, ahora o a una hora">
+          {/* «Enviar otro aviso» y no «Volver a enviar» (2026-12-07, Edison: «no se entiende: se va a volver a enviar
+              uno nuevo o solo va a editar uno existente»). Sale un mensaje NUEVO; el anterior no se edita ni se toca.
+              El rótulo lo dice, y el globo lo dice entero. */}
+          <Tooltip title="Manda al grupo un aviso NUEVO, revisado antes y a la hora que elija. El anterior no se edita ni se borra: se queda donde está">
             <Button size="small" color="inherit" onClick={alReenviar}
               sx={{ textTransform: 'none', minWidth: 0, px: 0.75, fontWeight: 400, color: 'text.secondary' }}>
-              Volver a enviar
+              Enviar otro aviso
             </Button>
           </Tooltip>
         </>
@@ -91,7 +95,7 @@ export default function EstadoTelegram({ entradaId, soloLectura = false, version
         <DialogContent>
           <Typography variant="body2" color="text.secondary">
             Sale del grupo la copia del aviso{ultimo?.tema ? ` de «${ultimo.tema}»` : ''} del {cuando(ultimo?.creado_en ?? null)}. En Qillqa no cambia
-            nada: el aviso sigue en el chat y el documento, igual. Para que vuelva al grupo hay que volver a enviarlo.
+            nada: el aviso sigue en el chat y el documento, igual. Para que vuelva al grupo hay que enviar otro aviso.
           </Typography>
         </DialogContent>
         <DialogActions>
