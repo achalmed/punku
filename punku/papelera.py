@@ -5,6 +5,12 @@ Eliminar un recibido lo guarda entero en `papelera_entradas` (sus columnas, sus 
 archivos en `recibidos/.papelera/<fecha>_<id>/`, con las mismas rutas de antes; nada se borra. Durante `DIAS` días se
 restaura con su id, su huella y su número (o el siguiente, si ese ya se dio). Pasados los días se descarta solo.
 
+Descartar BORRA todo menos el nombre (2026-12-07): se va la carpeta, los anexos, las versiones y las columnas, y queda
+una fila mínima con el número del documento y el asunto. No es para poder restaurarlo —no se puede, y la papelera deja
+de listarlo— sino porque lo que CITA a un recibido le sobrevive: un evento de la Agenda ligado a uno descartado dibujaba
+su identificador interno, «entrada:268», que no le dice nada a nadie. Mientras el nombre viva aquí, su dueño puede
+seguir respondiendo quién era, y nadie tiene que copiarlo antes de tiempo ni mantener copias sincronizadas.
+
 La numeración (2026-11-03, Edison: «debe haber una opción de eliminar el registro»): se elimina cualquier recibido, no
 solo el último de su año. Si era el último, el siguiente que se suba vuelve a tomar su número (no queda hueco); si era
 intermedio, su número queda reservado en la papelera, no se da a otro y vuelve con él al restaurarlo. Lo que llegó por la
@@ -125,6 +131,9 @@ async def restaurar(sesion: AsyncSession, f: PapeleraEntrada) -> Entrada:
     Si su número ya se dio a otro, toma el siguiente; si su archivo se volvió a subir, no se restaura."""
     import asyncio
 
+    if solo_el_nombre(f):
+        raise NoSeRestaura("Ese recibido ya se descartó: de él solo queda su nombre, para que lo que lo cita siga "
+                           "diciendo qué era.")
     d = de_json(Entrada, f.datos["entrada"])
     if await sesion.get(Entrada, d["id"]) is not None:
         raise NoSeRestaura("Ese recibido ya está en la Mesa de Partes.")
@@ -178,17 +187,33 @@ async def restaurar(sesion: AsyncSession, f: PapeleraEntrada) -> Entrada:
     return e
 
 
+def solo_el_nombre(f: PapeleraEntrada) -> bool:
+    """¿Ya se descartó y solo queda su nombre? Entonces no se lista, no se restaura y no se vuelve a descartar. Pura."""
+    return bool((f.datos or {}).get("descartada"))
+
+
 async def descartar(sesion: AsyncSession, f: PapeleraEntrada) -> None:
-    """Lo descarta para siempre: su fila y su carpeta apartada (sin commit)."""
+    """Lo descarta para siempre: su carpeta apartada y TODO lo suyo, menos su nombre (sin commit).
+
+    Lo que queda es el número del documento y el asunto, nada más: lo justo para que quien lo cite siga pudiendo leer
+    qué era. No se puede restaurar desde aquí —los archivos y las columnas ya no están— y la papelera deja de
+    listarlo."""
     if f.carpeta and f.carpeta.startswith(raiz_papelera() + "/"):
         shutil.rmtree(arch.raiz() / f.carpeta, ignore_errors=True)
-    await sesion.delete(f)
+    if solo_el_nombre(f):
+        return
+    e = (f.datos or {}).get("entrada") or {}
+    f.carpeta = ""
+    f.remitente = ""
+    f.datos = {"descartada": True, "entrada": {"documento": e.get("documento") or "",
+                                               "nombre_original": e.get("nombre_original") or ""}}
 
 
 async def vaciar_viejos(sesion: AsyncSession) -> int:
     """Descarta lo que lleva más de DIAS días (sin commit)."""
     corte = datetime.now(timezone.utc) - timedelta(days=DIAS)
-    viejos = (await sesion.execute(select(PapeleraEntrada).where(PapeleraEntrada.eliminado_en < corte))).scalars().all()
+    viejos = [f for f in (await sesion.execute(
+        select(PapeleraEntrada).where(PapeleraEntrada.eliminado_en < corte))).scalars().all() if not solo_el_nombre(f)]
     for f in viejos:
         await descartar(sesion, f)
     return len(viejos)

@@ -598,7 +598,11 @@ async def ver_papelera(
     """Lo eliminado que aún se puede restaurar (lo que pasó de `papelera.DIAS` días se descarta aquí)."""
     if await papelera.vaciar_viejos(sesion):
         await sesion.commit()
-    filas = (await sesion.execute(select(PapeleraEntrada).order_by(PapeleraEntrada.eliminado_en.desc()))).scalars().all()
+    # Lo ya descartado NO se lista (2026-12-07): de él solo queda el nombre, para que lo que lo cita siga diciendo qué
+    # era. Enseñarlo aquí prometería un «Restaurar» que no existe, y esta lista es justamente la de lo recuperable.
+    filas = [f for f in (await sesion.execute(
+        select(PapeleraEntrada).order_by(PapeleraEntrada.eliminado_en.desc()))).scalars().all()
+        if not papelera.solo_el_nombre(f)]
     usuarios = await puertos.nombres_de({f.eliminado_por for f in filas if f.eliminado_por})
     return {"dias": papelera.DIAS, "items": [papelera.ficha(f, usuarios) for f in filas]}
 

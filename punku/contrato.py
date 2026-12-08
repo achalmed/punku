@@ -128,16 +128,25 @@ def _con_titulo(f: dict) -> dict:
     mismo día el sufijo de la papelera nació ya duplicado en los dos lados: dos copias que, el día que una cambie,
     nombran el mismo recibido de dos maneras según desde dónde se mire. Una sola regla, la de quien es dueño del
     recibido."""
-    papelera = f.get("estado") == "papelera"
-    return {**f, "titulo": titulo_de_recibido(f) + (" (en la papelera)" if papelera else "")}
+    donde = {"papelera": " (en la papelera)", "eliminada": " (eliminado)"}.get(f.get("estado") or "", "")
+    return {**f, "titulo": titulo_de_recibido(f) + donde}
 
 
 def _ficha_de_papelera(f) -> dict:
-    """Lo que la papelera sabe de un recibido eliminado, con los nombres de una ficha. Pura (no toca la base)."""
-    d = f.datos if isinstance(f.datos, dict) else {}
+    """Lo que la papelera sabe de un recibido eliminado, con los nombres de una ficha. Pura (no toca la base).
+
+    Los campos del recibido cuelgan de `datos["entrada"]`, no de la raíz de `datos` —ahí están también sus anexos, sus
+    archivos y sus versiones (`papelera.a_json`)—. Leerlo un nivel más arriba devolvía siempre vacío y el respaldo a la
+    etiqueta de registro tapaba el fallo: el nombre SALÍA, solo que no era el que la persona había leído mientras el
+    recibido estaba vivo (2026-12-07: «REC-2026-00265» donde el documento decía «SO-007-CITACION-24-11-2026»)."""
+    from punku.papelera import solo_el_nombre
+
+    d = (f.datos or {}).get("entrada") or {} if isinstance(f.datos, dict) else {}
+    # «papelera» y «eliminada» no son lo mismo y no se pueden decir igual: de la papelera se vuelve, y quien lea «en la
+    # papelera» irá a buscarlo allí para restaurarlo. Lo descartado ya no está ni se puede recuperar (2026-12-07).
     return {"id": f.entrada_id, "documento": d.get("documento") or f.etiqueta or "",
             "nombre_original": d.get("nombre_original") or "", "asunto": f.asunto or d.get("asunto") or "",
-            "remitente": f.remitente or "", "estado": "papelera"}
+            "remitente": f.remitente or "", "estado": "eliminada" if solo_el_nombre(f) else "papelera"}
 
 
 def titulo_de_recibido(f: dict) -> str:
@@ -150,9 +159,9 @@ async def _de_la_papelera(entrada_id: int) -> dict | None:
     """Lo que la papelera sabe de un recibido eliminado, con la forma de `resolver_entrada`: una sola puerta a la
     papelera, la misma que nombra los vínculos."""
     f = (await fichas([entrada_id], con_papelera=True)).get(entrada_id)
-    if f is None or f.get("estado") != "papelera":
+    if f is None or f.get("estado") not in ("papelera", "eliminada"):
         return None
-    return {"titulo": f["titulo"], "estado": "papelera"}
+    return {"titulo": f["titulo"], "estado": f["estado"]}
 
 
 async def resolver_entrada(ident: str) -> dict | None:

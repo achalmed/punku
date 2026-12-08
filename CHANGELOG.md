@@ -6,6 +6,21 @@ estado: activo
 
 ## [Unreleased]
 
+- **Descartar borra todo menos el nombre** (2026-12-07, Edison: «toma la mejor decisión»). Lo que CITA a un recibido le
+  sobrevive: un evento de la Agenda ligado a uno eliminado dibujaba «entrada:268», su identificador interno. A los 30
+  días la papelera lo descartaba de verdad y entonces ya no había a quién preguntar. Ahora `papelera.descartar` borra
+  la carpeta, los anexos, las versiones y las columnas, y deja una fila mínima con el número del documento y el asunto.
+  Lo que queda **no se lista ni se restaura**, y se nombra «(eliminado)», no «(en la papelera)»: de la papelera se
+  vuelve y de esto no, y quien lea «en la papelera» irá a buscarlo allí.
+  - Se eligió frente a las otras dos salidas que había sobre la mesa. «No descartar lo citado» le quita a la papelera
+    su oficio, que es vaciarse. «Que cada vínculo guarde el nombre» obligaba a escribir en un camino de LECTURA —la
+    Agenda resuelve esos nombres al listar—, a sincronizar la misma cadena en cada vínculo que cite al recibido, y a
+    copiar los 55 existentes antes del 2 de enero. Ese reparo lo trajo la sesión de la Agenda y cambió la decisión:
+    tres problemas nuevos para que un nombre sobreviva a un borrado, cuando bastaba con que el nombre no se borrara.
+  - **Y desaparece la fecha límite.** El trabajo ocurre en el momento del descarte, cuando el nombre todavía se sabe,
+    así que los 14 vínculos en riesgo se arreglan solos entre el 2 y el 6 de enero, sin pasada previa sobre los datos
+    de producción. Retiene además menos que la otra salida: una fila corta por recibido, en vez de N copias repartidas.
+
 - **Lo que está en la papelera vuelve a decir qué era** (2026-12-07, visto en la Agenda mientras se revisaba el lote
   con Edison). Un evento vinculado a un recibido que se había eliminado dibujaba **`entrada:268`** en crudo —el
   identificador interno, que no le dice nada a nadie y no lleva a ninguna parte— porque quien nombra preguntaba por
