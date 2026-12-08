@@ -110,14 +110,26 @@ async def fichas(ids, con_papelera: bool = False) -> dict[int, dict]:
     async with SesionPunku() as sesion:
         vivas = {e.id: _ficha(e, False) for e in (await sesion.execute(select(Entrada).where(Entrada.id.in_(ids)))).scalars()}
         if not con_papelera or len(vivas) == len(ids):
-            return vivas
+            return {i: _con_titulo(f) for i, f in vivas.items()}
         from punku.modelos import PapeleraEntrada
 
         faltan = ids - set(vivas)
         # La más reciente de cada una: un mismo id pudo eliminarse, restaurarse y volver a eliminarse.
         filas = (await sesion.execute(select(PapeleraEntrada).where(PapeleraEntrada.entrada_id.in_(faltan))
                                       .order_by(PapeleraEntrada.id))).scalars().all()
-    return {**vivas, **{f.entrada_id: _ficha_de_papelera(f) for f in filas}}
+    return {i: _con_titulo(f) for i, f in {**vivas, **{f.entrada_id: _ficha_de_papelera(f) for f in filas}}.items()}
+
+
+def _con_titulo(f: dict) -> dict:
+    """La ficha con su `titulo` ya puesto: cómo se llama este recibido, decidido AQUÍ y en un solo sitio.
+
+    Lo trae la ficha porque quien la pide para nombrar algo —«etiquetas.v1» de Qillqa, que pone el nombre de cada
+    vínculo— no tiene por qué saber la regla ni volver a escribirla. La tuvo escrita a mano hasta el 2026-12-07, y ese
+    mismo día el sufijo de la papelera nació ya duplicado en los dos lados: dos copias que, el día que una cambie,
+    nombran el mismo recibido de dos maneras según desde dónde se mire. Una sola regla, la de quien es dueño del
+    recibido."""
+    papelera = f.get("estado") == "papelera"
+    return {**f, "titulo": titulo_de_recibido(f) + (" (en la papelera)" if papelera else "")}
 
 
 def _ficha_de_papelera(f) -> dict:
@@ -140,7 +152,7 @@ async def _de_la_papelera(entrada_id: int) -> dict | None:
     f = (await fichas([entrada_id], con_papelera=True)).get(entrada_id)
     if f is None or f.get("estado") != "papelera":
         return None
-    return {"titulo": f"{titulo_de_recibido(f)} (en la papelera)", "estado": "papelera"}
+    return {"titulo": f["titulo"], "estado": "papelera"}
 
 
 async def resolver_entrada(ident: str) -> dict | None:

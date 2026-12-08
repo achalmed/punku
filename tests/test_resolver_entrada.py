@@ -58,3 +58,19 @@ def test_la_ficha_de_la_papelera_prefiere_el_número_del_documento():
     # Y el nombre que se lee sale del MISMO formador que el de un recibido vivo: no hay dos maneras de nombrarlo.
     assert titulo_de_recibido(_ficha_de_papelera(fila(datos=None))) == "Recibido: REC-2026-00265 — Citación"
     assert _ficha_de_papelera(fila(etiqueta="", asunto="", datos=None))["documento"] == ""
+
+
+def test_la_ficha_trae_su_propio_título_y_la_papelera_lo_dice():
+    """Quien nombra un vínculo no tiene por qué saber la regla: la trae la ficha. Antes del 2026-12-07 Qillqa la tenía
+    escrita a mano y el sufijo de la papelera nació duplicado en los dos lados. Pura."""
+    from punku.contrato import _con_titulo
+
+    viva = {"id": 7, "documento": "OF-12", "nombre_original": "", "asunto": "Pedido de información", "estado": "nueva"}
+    assert _con_titulo(viva)["titulo"] == "Recibido: OF-12 — Pedido de información"
+    assert _con_titulo(viva)["estado"] == "nueva"   # no toca nada más de la ficha
+
+    muerta = {**viva, "id": 268, "documento": "REC-2026-00265", "asunto": "Citación", "estado": "papelera"}
+    assert _con_titulo(muerta)["titulo"] == "Recibido: REC-2026-00265 — Citación (en la papelera)"
+
+    sin_nada = {"id": 9, "documento": "", "nombre_original": "", "asunto": "", "estado": "nueva"}
+    assert _con_titulo(sin_nada)["titulo"] == "Recibido: Recibido 9"

@@ -20,7 +20,13 @@ estado: activo
     mirar la pantalla, no antes. `resolver_entrada` entra ahora por la misma puerta, para que haya un solo camino a
     la papelera y un solo formador de nombres.
   - Medido en la base: de 54 recibidos citados desde Tareas y Agenda, **14 estaban así**, todos eliminados el 3 de
-    diciembre en una misma limpieza.
+    diciembre en una misma limpieza. Se descartan de verdad entre el 2 y el 6 de enero (`vaciar_viejos`, 30 días);
+    qué hacer entonces está planteado y sin decidir.
+  - **Y el nombre de un recibido se decide en un solo sitio**: la ficha lo trae ya puesto (`titulo`). Qillqa lo tenía
+    escrito a mano en `etiquetas.py`, carácter por carácter igual que aquí, y el sufijo «(en la papelera)» nació hoy
+    duplicado en los dos lados —la misma trampa, recién puesta—. El día que una copia cambiara, el mismo recibido se
+    llamaría de dos maneras según desde dónde se mirara, que es el peor de los síntomas: nadie se entera. Qillqa
+    conserva su versión a mano solo como respaldo para un Punku anterior a `titulo`.
 
 - **Dos agujeros que salieron de revisar el lote a detalle** (2026-12-07, Edison: «revisar a detalle, por favor, y
   soluciona»). Ninguno se veía en pantalla; los dos se encontraron leyendo el camino completo de lo que se acaba de
