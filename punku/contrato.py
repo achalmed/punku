@@ -96,12 +96,36 @@ async def ficha(entrada_id: int) -> dict | None:
         return _ficha(e) if e is not None else None
 
 
-async def fichas(ids) -> dict[int, dict]:
+async def fichas(ids, con_papelera: bool = False) -> dict[int, dict]:
+    """Las fichas de los recibidos pedidos, por su id.
+
+    `con_papelera` es SOLO PARA NOMBRAR lo que ya está vinculado (2026-12-07): un evento de la Agenda ligado a un
+    recibido eliminado dibujaba «entrada:268» en crudo, porque aquí no salía nada. Lo que devuelve entonces no es una
+    ficha entera —la papelera guarda lo justo para reconocerlo— sino lo necesario para leerlo, con `estado:
+    "papelera"` para que quien lo reciba sepa qué tiene. Por omisión NO sale: lo eliminado no se cuela en una lista ni
+    en una cuenta por descuido, que es justo lo que la papelera evita."""
     ids = {int(i) for i in ids or () if i}
     if not ids:
         return {}
     async with SesionPunku() as sesion:
-        return {e.id: _ficha(e, False) for e in (await sesion.execute(select(Entrada).where(Entrada.id.in_(ids)))).scalars()}
+        vivas = {e.id: _ficha(e, False) for e in (await sesion.execute(select(Entrada).where(Entrada.id.in_(ids)))).scalars()}
+        if not con_papelera or len(vivas) == len(ids):
+            return vivas
+        from punku.modelos import PapeleraEntrada
+
+        faltan = ids - set(vivas)
+        # La más reciente de cada una: un mismo id pudo eliminarse, restaurarse y volver a eliminarse.
+        filas = (await sesion.execute(select(PapeleraEntrada).where(PapeleraEntrada.entrada_id.in_(faltan))
+                                      .order_by(PapeleraEntrada.id))).scalars().all()
+    return {**vivas, **{f.entrada_id: _ficha_de_papelera(f) for f in filas}}
+
+
+def _ficha_de_papelera(f) -> dict:
+    """Lo que la papelera sabe de un recibido eliminado, con los nombres de una ficha. Pura (no toca la base)."""
+    d = f.datos if isinstance(f.datos, dict) else {}
+    return {"id": f.entrada_id, "documento": d.get("documento") or f.etiqueta or "",
+            "nombre_original": d.get("nombre_original") or "", "asunto": f.asunto or d.get("asunto") or "",
+            "remitente": f.remitente or "", "estado": "papelera"}
 
 
 def titulo_de_recibido(f: dict) -> str:
@@ -110,13 +134,29 @@ def titulo_de_recibido(f: dict) -> str:
     return f"Recibido: {nombre}" + (f" — {str(f['asunto'])[:80]}" if f.get("asunto") else "")
 
 
+async def _de_la_papelera(entrada_id: int) -> dict | None:
+    """Lo que la papelera sabe de un recibido eliminado, con la forma de `resolver_entrada`: una sola puerta a la
+    papelera, la misma que nombra los vínculos."""
+    f = (await fichas([entrada_id], con_papelera=True)).get(entrada_id)
+    if f is None or f.get("estado") != "papelera":
+        return None
+    return {"titulo": f"{titulo_de_recibido(f)} (en la papelera)", "estado": "papelera"}
+
+
 async def resolver_entrada(ident: str) -> dict | None:
     """«recibidos:entrada:<id>» → {titulo, estado} (2026-11-12, auditoría de integraciones de Qillqa, pendiente 9: la
-    referencia no tenía resolutor; las etiquetas sí, por `fichas`)."""
+    referencia no tenía resolutor; las etiquetas sí, por `fichas`).
+
+    Lo ELIMINADO se responde igual (2026-12-07, visto en la Agenda: un evento vinculado a un recibido que se había ido
+    a la papelera dibujaba «entrada:268» en crudo —el identificador interno, que no le dice nada a nadie— porque aquí
+    se devolvía None. La papelera guarda su etiqueta y su asunto, así que callar era fingir que no lo sabemos. Y de la
+    papelera se VUELVE: mientras el recibido pueda restaurarse, quien lo cita merece leer qué era.)"""
     if not str(ident).isdigit():
         return None
     f = (await fichas([int(ident)])).get(int(ident))
-    return {"titulo": titulo_de_recibido(f), "estado": f.get("estado") or ""} if f else None
+    if f:
+        return {"titulo": titulo_de_recibido(f), "estado": f.get("estado") or ""}
+    return await _de_la_papelera(int(ident))
 
 
 async def todas(archivadas: bool = False) -> list[dict]:

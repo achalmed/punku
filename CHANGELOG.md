@@ -6,6 +6,22 @@ estado: activo
 
 ## [Unreleased]
 
+- **Lo que está en la papelera vuelve a decir qué era** (2026-12-07, visto en la Agenda mientras se revisaba el lote
+  con Edison). Un evento vinculado a un recibido que se había eliminado dibujaba **`entrada:268`** en crudo —el
+  identificador interno, que no le dice nada a nadie y no lleva a ninguna parte— porque quien nombra preguntaba por
+  el recibido y aquí no salía nada. La papelera sí guarda su etiqueta de registro, su asunto y sus datos, así que
+  callar era fingir que no lo sabemos. De la papelera se VUELVE: mientras el recibido pueda restaurarse, quien lo
+  cita merece leer qué es. Ahora el chip dice «Recibido: REC-2026-00265 — Citación a la Séptima Sesión… (en la
+  papelera)», comprobado en pantalla.
+  - La puerta es `contrato.fichas(ids, con_papelera=True)`, por donde pregunta «etiquetas.v1» de Qillqa. **Por
+    omisión no sale**, que es el oficio de una papelera: lo eliminado no se cuela en una lista ni en una cuenta por
+    descuido. Solo se abre para ponerle nombre a un vínculo que YA existe.
+  - El primer intento fue el resolutor de referencias, y no sirvió: el chip no pasa por ahí. Se vio al desplegar y
+    mirar la pantalla, no antes. `resolver_entrada` entra ahora por la misma puerta, para que haya un solo camino a
+    la papelera y un solo formador de nombres.
+  - Medido en la base: de 54 recibidos citados desde Tareas y Agenda, **14 estaban así**, todos eliminados el 3 de
+    diciembre en una misma limpieza.
+
 - **Dos agujeros que salieron de revisar el lote a detalle** (2026-12-07, Edison: «revisar a detalle, por favor, y
   soluciona»). Ninguno se veía en pantalla; los dos se encontraron leyendo el camino completo de lo que se acaba de
   añadir, no la pantalla.
