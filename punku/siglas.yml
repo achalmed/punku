@@ -116,3 +116,6 @@ equivalencias:
   - [queja, reclamo]
   - [presupuesto, partida presupuestal]
   - [agua potable, saneamiento]
+  # La misma actividad con cuatro nombres: Edison buscó «mina» y «minería» como si fueran uno (2026-12-09).
+  - [mina, minera, minero, minería]
+  - [docente, profesor, maestro]

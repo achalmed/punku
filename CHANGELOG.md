@@ -6,6 +6,37 @@ estado: activo
 
 ## [Unreleased]
 
+- **El buscador de recibidos compara por PALABRA, y mira primero la ficha** (2026-12-09, Edison, con la mejora del
+  mismo día ya en producción: «pongo una palabra y muestra documentos que nada tienen que ver; por ejemplo con agua, o
+  mina o minería muestra documentos que nada tienen que ver»). El buscador comparaba por FRAGMENTO (`LIKE '%mina%'`),
+  y medido contra la base de producción —328 recibidos— el resultado era este:
+
+  | se busca | antes | ahora, en la ficha |
+  |---|---|---|
+  | «agua»  |  76 | 14 |
+  | «mina»  | 221 | 12 (con «minera», «minero» y «minería») |
+
+  Dos de cada tres recibidos salían al buscar «mina», porque esas cuatro letras están dentro de «deter**mina**r» (165
+  veces en el acervo), «deter**mina**ción» (137), «indeter**mina**do», «discri**mina**ción», «cul**mina**ción»,
+  «ter**mina**l» y «preli**mina**r»; y «agua», dentro de «par**agua**s». Cuatro cambios, los cuatro probados
+  (`tests/test_busqueda.py`) y ensayados contra los datos de verdad antes de publicar:
+  - **Se compara con el PRINCIPIO DE UNA PALABRA, no con un fragmento suelto** (`_patron`, expresión regular `\m` de
+    PostgreSQL). Sigue siendo prefijo, que es lo que permite buscar a medias: «manri» halla a Manrique, «ayacu» a
+    Ayacucho y «ayac» al «Oficio 1117-2026-DP-OD-AYAC», porque tras un guion empieza otra palabra.
+  - **Cuatro intentos en vez de tres, y el primero NO mira el texto del PDF**: (1) todas las palabras en la FICHA
+    —asunto, remitente, número, resumen, lugar, anexos—; (2) todas, dejando que alguna la diga solo el texto del
+    documento; (3) las que cada uno cumpla; (4) lo que se le parece. Un oficio sobre plazas asistenciales que en su
+    página 6 dice «agua» no es un documento sobre el agua, y ahora solo aparece si no hay ninguno que lo sea. La nota
+    de la lista lo dice: «Ninguna ficha dice "enfermeras": esto lo dice el texto del documento».
+  - **Al buscar, el orden de partida es la relevancia** («Lo más parecido a lo buscado», que solo aparece en el menú
+    mientras hay algo escrito). Hasta ahora el puntaje de relevancia existía pero NO ordenaba nada: el orden
+    predeterminado era «Fecha del documento», un criterio explícito, y con un criterio explícito el puntaje no se
+    aplicaba nunca. Quien elija otro orden durante una búsqueda lo conserva mientras dure.
+  - **Manda la palabra entera**: 4 la palabra entera tal como se escribió, 3 entera una forma equivalente, 2 lo que
+    solo empieza igual, 1 en cualquier otra parte. Lo enseñaron los datos: buscando «mina», el ministerio «MINAN»
+    salía por delante de la pequeña minería. Un prefijo coincide por azar; un sinónimo del `siglas.yml` lo escribió
+    alguien a propósito. Y ahí están ahora «mina / minera / minero / minería» y «docente / profesor / maestro».
+
 - **El buscador de recibidos halla por sigla, por raíz de la palabra y por parecido** (2026-12-09, Edison, sobre el
   buscador de la bandeja: «no encuentra lo que se está buscando; el usuario busca solo con palabras clave, porque no
   se acuerda de muchos datos: busca con siglas, asunto, número o nombre incompletos y no logra ubicar el documento»).

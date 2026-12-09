@@ -4,12 +4,14 @@
  *  principal y el usuario puede ordenar por la fecha de subido recientemente… y esas fechas que aparecen en cada ficha
  *  deben cambiar de acuerdo al modo»): la clave que entiende `GET /api/entradas?orden=`, su nombre y qué fecha muestra. */
 export const ORDENES: { clave: OrdenRecibidos; nombre: string; fecha: string }[] = [
+  // Solo al buscar, y entonces es el orden de partida (2026-12-09): primero lo que más se acerca a lo escrito.
+  { clave: 'relevancia', nombre: 'Lo más parecido a lo buscado', fecha: 'la fecha del documento' },
   { clave: 'documento', nombre: 'Fecha del documento', fecha: 'la fecha del documento' },
   { clave: 'subido', nombre: 'Subido recientemente', fecha: 'cuándo se subió' },
   { clave: 'plazo', nombre: 'Por atender y plazo', fecha: 'la fecha de recepción' },
   { clave: 'remitente', nombre: 'Remitente (A a Z)', fecha: 'la fecha del documento' },
 ]
-export type OrdenRecibidos = 'documento' | 'subido' | 'plazo' | 'remitente'
+export type OrdenRecibidos = 'relevancia' | 'documento' | 'subido' | 'plazo' | 'remitente'
 
 /** La fecha que muestra una ficha según el orden: la del documento (o, si no la tiene, la de recepción), la de subida o
  *  la de recepción. */

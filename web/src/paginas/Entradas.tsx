@@ -271,6 +271,14 @@ function Entradas() {
     try { const o = localStorage.getItem('punku_orden_recibidos'); return (ORDENES.some((x) => x.clave === o) ? o : 'documento') as OrdenRecibidos } catch { return 'documento' }
   })
   const setOrden = (o: OrdenRecibidos) => { setOrdenEstado(o); try { localStorage.setItem('punku_orden_recibidos', o) } catch { /* sin almacenamiento */ } }
+  // Al BUSCAR manda la relevancia, no la fecha (2026-12-09, Edison: «pongo una palabra y muestra documentos que nada
+  // tienen que ver»): el puntaje del servidor pone arriba lo que más se acerca. Si durante la búsqueda se elige otro
+  // orden, vale ese mientras dure; al vaciar el buscador vuelve el de siempre, que es el que se recuerda.
+  const buscando = q.trim().length > 0
+  const [ordenEnBusqueda, setOrdenEnBusqueda] = useState<OrdenRecibidos | null>(null)
+  useEffect(() => { if (!buscando) setOrdenEnBusqueda(null) }, [buscando])
+  const ordenVisible: OrdenRecibidos = buscando ? (ordenEnBusqueda ?? 'relevancia') : orden
+  const elegirOrden = (o: OrdenRecibidos) => (buscando ? setOrdenEnBusqueda(o) : setOrden(o))
   const [anclaOrden, setAnclaOrden] = useState<HTMLElement | null>(null)
   // Las etiquetas del filtro: las puestas a mano las filtra el servidor; las automáticas, lo que ya se cargó.
   // Como el panel, viven en la dirección (`?etq=`, `?universo=1`; 2026-11-13) para volver a ellas.
@@ -311,12 +319,12 @@ function Entradas() {
     if (responde) p.set('responde', 'true')
     if (propuesta) p.set('propuesta', 'true')
     p.set('limite', String(POR_PAGINA))
-    if (orden !== 'plazo') p.set('orden', orden)
+    if (ordenVisible !== 'plazo') p.set('orden', ordenVisible)
     if (etiquetasManuales) p.set('etiqueta', etiquetasManuales)
     p.set('f', JSON.stringify(sel))
     if (universo) p.set('universo', 'true')
     return p
-  }, [q, estado, atencion, responsable, vencidas, demoradas, porVencer, campana, via, pedido, institucion, desde, hasta, sinAgendar, responde, propuesta, orden, etiquetasManuales, sel, universo])
+  }, [q, estado, atencion, responsable, vencidas, demoradas, porVencer, campana, via, pedido, institucion, desde, hasta, sinAgendar, responde, propuesta, ordenVisible, etiquetasManuales, sel, universo])
 
   // Dónde se quedó la lista (2026-11-13): se lee al montar, la primera carga trae las filas que había y, ya dibujadas, se
   // vuelve a ese punto; desde ahí se guarda al desplazarse (en la lista, en la PC; en la ventana, en el celular).
@@ -541,16 +549,16 @@ function Entradas() {
           <FiltroEtiquetas tamano="chico" elegidas={filtroEtiquetas} alCambiar={setFiltroEtiquetas}
             automaticas={autosDisponibles((lista ?? []).map((e) => e.etiquetas_auto))} />
           <RangoFechas desde={desde} hasta={hasta} alCambiar={(d, h) => ponerVarios({ desde: d, hasta: h })} />
-          <Tooltip title={`Ordenar: ${ORDENES.find((o) => o.clave === orden)?.nombre}`}>
+          <Tooltip title={`Ordenar: ${ORDENES.find((o) => o.clave === ordenVisible)?.nombre}`}>
             <Button size="small" color="inherit" onClick={(ev) => setAnclaOrden(ev.currentTarget)} startIcon={<SortIcon sx={{ fontSize: '16px !important' }} />}
               sx={{ color: 'text.secondary', minWidth: 0, px: 0.75, py: 0.1, fontSize: 12, textTransform: 'none', whiteSpace: 'nowrap' }}>
-              {ORDENES.find((o) => o.clave === orden)?.nombre}
+              {ORDENES.find((o) => o.clave === ordenVisible)?.nombre}
             </Button>
           </Tooltip>
           <Menu anchorEl={anclaOrden} open={anclaOrden !== null} onClose={() => setAnclaOrden(null)}>
-            {ORDENES.map((o) => (
-              <MenuItem key={o.clave} dense selected={o.clave === orden} onClick={() => { setOrden(o.clave); setAnclaOrden(null) }} sx={{ gap: 1 }}>
-                <Box component="span" sx={{ width: 18, display: 'inline-flex' }}>{o.clave === orden && <CheckIcon fontSize="small" />}</Box>
+            {ORDENES.filter((o) => o.clave !== 'relevancia' || buscando).map((o) => (
+              <MenuItem key={o.clave} dense selected={o.clave === ordenVisible} onClick={() => { elegirOrden(o.clave); setAnclaOrden(null) }} sx={{ gap: 1 }}>
+                <Box component="span" sx={{ width: 18, display: 'inline-flex' }}>{o.clave === ordenVisible && <CheckIcon fontSize="small" />}</Box>
                 <Box>
                   <Typography variant="body2">{o.nombre}</Typography>
                   <Typography variant="caption" color="text.secondary">Cada ficha muestra {o.fecha}</Typography>
@@ -561,7 +569,7 @@ function Entradas() {
         </Box>
       )}
       {lista?.filter((e) => pasaEtiquetas(e.etiquetas, filtroEtiquetas.filter((x) => typeof x === 'string'), e.etiquetas_auto)).map((e) => (
-        <FilaEntrada key={e.id} e={e} hoy={hoy} orden={orden} activa={e.id === ver} alElegir={() => ponerVarios({ ver: String(e.id), archivo: '' })} />
+        <FilaEntrada key={e.id} e={e} hoy={hoy} orden={ordenVisible} activa={e.id === ver} alElegir={() => ponerVarios({ ver: String(e.id), archivo: '' })} />
       ))}
       {lista && lista.length > 0 && lista.length < total && (
         <Box sx={{ display: 'flex', justifyContent: 'center', alignItems: 'center', gap: 1, py: 1.5 }}>

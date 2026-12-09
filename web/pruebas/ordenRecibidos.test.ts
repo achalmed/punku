@@ -11,7 +11,11 @@ test('la fecha de cada ficha cambia con el orden', () => {
   assert.equal(fechaSegunOrden(e, 'plazo'), '2026-11-07')
   assert.equal(fechaSegunOrden({ ...e, fecha_documento: '' }, 'documento'), '2026-11-07')   // sin fecha del documento, la de recepción
   assert.equal(fechaSegunOrden({ ...e, subido_en: '' }, 'subido'), '2026-11-07')
-  assert.equal(ORDENES[0].clave, 'documento')                                              // la de siempre, primero
+  assert.equal(fechaSegunOrden(e, 'relevancia'), '2026-11-03')                             // al buscar, la del documento
+  // El primero es la relevancia, que SOLO sale cuando hay algo escrito en el buscador (2026-12-09); sin búsqueda, el
+  // primero —y el de siempre— es la fecha del documento.
+  assert.equal(ORDENES[0].clave, 'relevancia')
+  assert.equal(ORDENES.filter((o) => o.clave !== 'relevancia')[0].clave, 'documento')
 })
 
 

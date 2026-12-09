@@ -40,3 +40,12 @@ test('las otras formas con que se buscó se dicen cuando sirvieron', () => {
   assert.equal(notaDeBusqueda(b, 0), 'Nada tiene «minedu».', 'con la lista vacía, decir cómo se buscó estorba')
   assert.equal(tonoDeBusqueda(b), 'text.secondary')
 })
+
+test('texto: la ficha no lo decía y lo dice el PDF', () => {
+  const b = { modo: 'texto' as const, palabras: ['agua'], ignoradas: [] }
+  assert.equal(notaDeBusqueda(b, 9), 'Ninguna ficha dice «agua»: esto lo dice el texto del documento.')
+  assert.equal(tonoDeBusqueda(b), 'warning.main')
+  const dos = { modo: 'texto' as const, palabras: ['agua', 'mina'], ignoradas: [] }
+  assert.equal(notaDeBusqueda(dos, 2), 'Ninguna ficha dice todo eso: esto lo dice el texto del documento.')
+  assert.equal(notaDeBusqueda(dos, 0), 'Nada coincide con «agua», «mina».')
+})

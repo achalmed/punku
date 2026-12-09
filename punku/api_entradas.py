@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import json
 import operator
+import re
 import shutil
 import tempfile
 import time
@@ -357,6 +358,7 @@ async def listar(
     # además por sus formas equivalentes —su sigla, su nombre entero, sus sinónimos y su raíz (2026-12-09,
     # `punku/busqueda.py`)—, y el directorio se consulta con todas ellas: «MINEDU» halla al Ministerio de Educación.
     pares: list[tuple[list[str], object]] = []
+    solo_ficha: list[object] = []
     for grupo in bsq.grupos_de_busqueda(q):
         instituciones: set[int] = set()
         personas: set[int] = set()
@@ -366,6 +368,7 @@ async def listar(
                 instituciones |= i
                 personas |= pe
         pares.append((grupo, condicion_de_palabra(grupo, instituciones, personas)))
+        solo_ficha.append(condicion_de_palabra(grupo, instituciones, personas, con_texto=False))
     for tid in [t for t in etiqueta.split(",") if t.strip().isdigit()][:6]:
         cond.append(Entrada.etiquetas.contains([int(tid)]))
     if tipo_remitente:
@@ -376,20 +379,24 @@ async def listar(
             cond.append(Entrada.ficha_extra["remitente_tipo"].astext == rem.tipo_de_filtro(tipo_remitente))
         except ValueError as error:
             raise HTTPException(422, str(error)) from None
-    # Qué exige lo buscado (2026-12-03, Edison: «frente de defensa del agua» no hallaba nada): TODAS las palabras; si así
-    # no queda ninguno, las que cada uno cumpla, con el que cumple más arriba; y si TAMPOCO, lo que se PARECE a lo
-    # buscado (2026-12-09: «Manrrique» por «Manrique»). La lista avisa con cuál de los tres halló, en vez de callar.
+    # Qué exige lo buscado, en CUATRO intentos, del más preciso al más amplio; se queda en el primero que da algo y la
+    # lista avisa con cuál halló, en vez de callar (2026-12-03 los dos últimos; los dos primeros, el 2026-12-09, Edison:
+    # «pongo una palabra y muestra documentos que nada tienen que ver»):
+    #   1. «exacta»     TODAS las palabras en la FICHA (asunto, remitente, número, resumen, lugar…).
+    #   2. «texto»      TODAS, pero dejando que alguna la diga solo el texto del PDF o el de un anexo.
+    #   3. «aproximada» las que cada uno cumpla, con el que cumple más arriba.
+    #   4. «parecida»   lo que se PARECE a lo buscado («Manrrique» por «Manrique»).
     busqueda = None
     grupos = [g for g, _ in pares]
     if pares:
         async def cuantos(condicion) -> int:
             return (await sesion.execute(select(func.count()).select_from(Entrada).where(*cond, condicion))).scalar_one()
 
-        todas = and_(*[c for _, c in pares])
-        modo, exige = "exacta", todas
-        if not await cuantos(todas):
-            n = 0
-            if len(pares) > 1:
+        en_ficha, con_texto = and_(*solo_ficha), and_(*[c for _, c in pares])
+        modo, exige = "exacta", en_ficha
+        if not await cuantos(en_ficha):
+            modo, exige, n = "texto", con_texto, await cuantos(con_texto)
+            if not n and len(pares) > 1:
                 modo, exige = "aproximada", or_(*[c for _, c in pares])
                 n = await cuantos(exige)
             parecido = None if n else (condicion_de_parecido(grupos) if await hay_parecido(sesion) else None)
@@ -456,22 +463,46 @@ def _sin_tildes(col):
     return func.translate(func.lower(col), svc.CON_TILDE, svc.SIN_TILDE)
 
 
-# Lo que más identifica a un recibido: una palabra aquí pesa más que una perdida en el texto (el orden por relevancia).
-CAMPOS_FUERTES = (Entrada.asunto, Entrada.remitente, Entrada.remitente_cargo, Entrada.documento, Entrada.std_numero,
-                  Entrada.campana, Entrada.nombre_original)
-# Lo demás de la ficha, hasta el texto del documento y el lugar (2026-12-03: el nombre del remitente real suele estar
-# en el membrete o en la firma, no en el campo «remitente»).
-CAMPOS_DEBILES = (Entrada.referencia, Entrada.resumen, Entrada.texto, Entrada.nota, Entrada.pedido_senal,
-                  Entrada.tipo_documental, Entrada.responde_a_destinatario, Entrada.departamento, Entrada.provincia,
-                  Entrada.distrito)
+# DÓNDE se busca, en tres ámbitos, del que más identifica al recibido al que más ruido trae (2026-12-09, Edison: «pongo
+# una palabra y muestra documentos que nada tienen que ver»). La lista empieza por la FICHA y solo baja al texto del PDF
+# si la ficha no da nada: un oficio sobre plazas asistenciales que en su página 6 dice «agua» no es un documento sobre
+# el agua.
+CAMPOS_FUERTES = (Entrada.asunto, Entrada.remitente, Entrada.documento, Entrada.std_numero, Entrada.campana)
+# El resto de lo que una persona escribió o revisó en la ficha (el cargo y el nombre del archivo incluidos).
+CAMPOS_FICHA = (Entrada.remitente_cargo, Entrada.nombre_original, Entrada.referencia, Entrada.resumen, Entrada.nota,
+                Entrada.pedido_senal, Entrada.tipo_documental, Entrada.responde_a_destinatario, Entrada.departamento,
+                Entrada.provincia, Entrada.distrito)
+# El TEXTO del documento y el de sus anexos: lo que dice el PDF entero, que nadie redactó para identificarlo.
+CAMPOS_TEXTO = (Entrada.texto,)
 
 
-def condicion_de_palabra(palabra, instituciones: set[int] = frozenset(), personas: set[int] = frozenset()):
-    """Lo que una palabra de la búsqueda exige a un recibido (pura; 2026-11-13, más campos el 2026-12-03): que aparezca,
-    sin tildes ni mayúsculas, en lo que lo identifica (`CAMPOS_FUERTES`) o en el resto de su ficha y su texto
-    (`CAMPOS_DEBILES`), en el nombre, la descripción o el TEXTO de uno de sus anexos, o en el expediente de la mesa
-    virtual; o que sea su número de registro («REC-2026-00012», «2026-12»); o que su institución o persona vinculada sea
-    una de las que el directorio halló con esa palabra.
+def _patron(forma: str, entera: bool = False) -> str:
+    r"""La forma como expresión regular de PostgreSQL que casa con el PRINCIPIO DE UNA PALABRA (pura; 2026-12-09).
+
+    Antes se comparaba con LIKE «%mina%» y «mina» salía en «denominación», «lámina» y «terminal», y «agua» en
+    «paraguas»: el ruido del que se quejó Edison. Con `\m` (principio de palabra, el único escape de letra que se usa)
+    «mina» halla «minas» y «minería» pero no «denominación». Sigue siendo PREFIJO, para que un nombre a medias
+    —«manri», «ayacu»— encuentre a Manrique y a Ayacucho."""
+    return "\\m" + re.sub(r"([^a-z0-9])", r"\\\1", forma) + ("\\M" if entera else "")
+
+
+def _dice(col, formas: list[str], entera: bool = False):
+    """Que la columna, sin tildes ni mayúsculas, empiece una palabra con alguna de las formas; con `entera`, que la
+    palabra sea exactamente esa (`\\M` cierra el final de palabra)."""
+    sin = _sin_tildes(col)
+    return or_(*[sin.op("~")(_patron(f, entera)) for f in formas])
+
+
+def condicion_de_palabra(palabra, instituciones: set[int] = frozenset(), personas: set[int] = frozenset(),
+                         con_texto: bool = True):
+    """Lo que una palabra de la búsqueda exige a un recibido (pura; 2026-11-13, más campos el 2026-12-03, por palabra y
+    por ámbitos el 2026-12-09): que empiece una PALABRA, sin tildes ni mayúsculas, en lo que lo identifica
+    (`CAMPOS_FUERTES`) o en el resto de su ficha (`CAMPOS_FICHA`), en el nombre o la descripción de uno de sus anexos,
+    o en el expediente de la mesa virtual; o que sea su número de registro («REC-2026-00012», «2026-12»); o que su
+    institución o persona vinculada sea una de las que el directorio halló con esa palabra.
+
+    Con `con_texto`, también el TEXTO del documento y el de sus anexos: eso es lo que la lista intenta en segundo lugar,
+    cuando ninguna ficha dice lo que se busca.
 
     `palabra` puede ser un GRUPO de formas equivalentes (`punku/busqueda.py`: la sigla y su nombre, los sinónimos, la
     raíz): basta que aparezca UNA; la primera manda para el número de registro (2026-12-09)."""
@@ -479,13 +510,16 @@ def condicion_de_palabra(palabra, instituciones: set[int] = frozenset(), persona
     palabra = formas[0]
 
     def tiene(col):
-        col = _sin_tildes(col)
-        return or_(*[col.contains(f, autoescape=True) for f in formas])
+        return _dice(col, formas)
 
-    opciones = [tiene(c) for c in CAMPOS_FUERTES + CAMPOS_DEBILES]
-    # Un memorial lo firma el frente, no quien lo trajo: lo buscado también se busca en los anexos (2026-12-03).
-    opciones.append(Entrada.id.in_(select(EntradaArchivo.entrada_id).where(
-        or_(tiene(EntradaArchivo.nombre), tiene(EntradaArchivo.descripcion), tiene(EntradaArchivo.texto)))))
+    campos = CAMPOS_FUERTES + CAMPOS_FICHA + (CAMPOS_TEXTO if con_texto else ())
+    opciones = [tiene(c) for c in campos]
+    # Un memorial lo firma el frente, no quien lo trajo: lo buscado también se busca en los anexos (2026-12-03). Su
+    # nombre y su descripción son ficha; su texto, texto.
+    de_anexos = [tiene(EntradaArchivo.nombre), tiene(EntradaArchivo.descripcion)]
+    if con_texto:
+        de_anexos.append(tiene(EntradaArchivo.texto))
+    opciones.append(Entrada.id.in_(select(EntradaArchivo.entrada_id).where(or_(*de_anexos))))
     opciones.append(Entrada.id.in_(select(MesaTramite.entrada_id).where(tiene(MesaTramite.expediente))))
     registro = svc.registro_buscado(palabra)
     if registro and registro[0] == "rec":
@@ -501,16 +535,26 @@ def condicion_de_palabra(palabra, instituciones: set[int] = frozenset(), persona
 
 
 def puntaje_de_busqueda(pares: list[tuple[object, object]]):
-    """Cuánto se acerca un recibido a lo buscado (pura; 2026-12-03, con las formas equivalentes el 2026-12-09): 3 por
-    cada palabra TAL COMO se escribió que esté en lo que lo identifica (`CAMPOS_FUERTES`), 2 si lo que está ahí es una
-    forma equivalente suya (su sigla, su nombre entero, su raíz) y 1 por cada una que esté en cualquier otra parte.
-    Ordena la lista cuando hay búsqueda y pone arriba lo que cumple MÁS palabras cuando ninguna las cumple todas (la
-    búsqueda aproximada)."""
-    def fuerte(formas):
-        return or_(*[_sin_tildes(c).contains(f, autoescape=True) for c in CAMPOS_FUERTES for f in formas])
+    """Cuánto se acerca un recibido a lo buscado (pura; 2026-12-03, con las formas equivalentes el 2026-12-09), por cada
+    palabra buscada, en lo que lo identifica (`CAMPOS_FUERTES`):
 
-    partes = [case((fuerte(formas[:1]), 3), (fuerte(formas[1:]), 2), (cond, 1), else_=0) if len(formas) > 1
-              else case((fuerte(formas), 3), (cond, 1), else_=0)
+        4  la palabra ENTERA tal como se escribió        «mina» en «la mina de Apurímac»
+        3  ENTERA una forma equivalente suya             «minería», «MINEDU» por «Ministerio de Educación»
+        2  una palabra que solo EMPIEZA igual            «mina» en «MINAN»; «invit» en «invitación»
+        1  en cualquier otra parte (la ficha, el texto, un anexo, el directorio)
+
+    Ordena la lista cuando hay búsqueda, y pone arriba lo que cumple MÁS palabras cuando ninguna las cumple todas (la
+    búsqueda aproximada).
+
+    Que la PALABRA ENTERA mande es de 2026-12-09, y lo enseñaron los datos de verdad: buscando «mina», el ministerio
+    «MINAN» salía por delante de la pequeña minería. Un prefijo coincide por azar; un sinónimo del `siglas.yml` lo
+    escribió alguien a propósito."""
+    def fuerte(formas, entera: bool = False):
+        return or_(*[_dice(c, formas, entera=entera) for c in CAMPOS_FUERTES])
+
+    partes = [case((fuerte(formas[:1], entera=True), 4), (fuerte(formas[1:], entera=True), 3), (fuerte(formas), 2),
+                   (cond, 1), else_=0) if len(formas) > 1
+              else case((fuerte(formas, entera=True), 4), (fuerte(formas), 2), (cond, 1), else_=0)
               for formas, cond in [([p] if isinstance(p, str) else list(p), c) for p, c in pares]]
     return reduce(operator.add, partes) if partes else literal(0)
 
