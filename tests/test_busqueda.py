@@ -235,3 +235,26 @@ def test_ninguna_sigla_es_una_palabra_corriente():
     siglas = b.tabla()[0]
     for prohibida in ("ana", "uni", "cc", "ie"):
         assert prohibida not in siglas
+
+
+# --- las fichas de caso, con el mismo criterio que la bandeja (2026-12-09) -------------------------------------------
+
+from punku.api_casos import condiciones_de_busqueda  # noqa: E402
+
+
+def test_la_ficha_de_caso_exige_cada_palabra_por_separado():
+    """Antes era un solo `ilike` con todo lo escrito dentro de un «%…%»: «mina apurimac» no hallaba nada si las dos
+    palabras no estaban pegadas, y «mina» salía en «determinación»."""
+    cs = condiciones_de_busqueda("mina apurimac")
+    assert len(cs) == 2, "una condición por palabra, y se exigen todas"
+    sql = _sql(cs[0])
+    assert "LIKE" not in sql and " ~ " in sql
+    assert _patron("mina").replace("\\", "\\\\") in sql
+    assert _patron("minera").replace("\\", "\\\\") in sql, "las formas equivalentes del siglas.yml también"
+    for col in ("titulo", "clave", "entidad", "resumen", "provincia", "distrito"):
+        assert f"lower(casos.{col})" in sql
+
+
+def test_la_ficha_de_caso_entiende_las_siglas():
+    sql = _sql(condiciones_de_busqueda("minedu")[0])
+    assert _patron("ministerio de educacion").replace("\\", "\\\\") in sql

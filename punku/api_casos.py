@@ -31,10 +31,12 @@ from sqlalchemy import delete, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from tiqsi.puertos import Usuario, usuario_actual
 
+from punku import busqueda as bsq
 from punku import casos as svc
 from punku import eventos as punku_eventos
 from punku import identificadores as idents
 from punku import remitente as rem
+from punku import entradas as entradas_svc
 from punku import oficios_cui, puertos, tipologia
 from punku.entradas import hoy_lima
 from punku.texto import sin_gritos
@@ -89,6 +91,26 @@ async def _conteos(sesion: AsyncSession, ids: list[int]) -> tuple[dict, dict]:
     return docs, pend
 
 
+# Lo que una ficha de caso tiene que decir para salir en la búsqueda. Antes era un solo `ilike` con TODO lo escrito
+# dentro de un «%…%»: «mina apurimac» no hallaba nada si las dos palabras no estaban pegadas, y «mina» salía en
+# «deter­minación» (2026-12-09, Edison: «muestra documentos que nada tienen que ver»). Ahora es lo mismo que hace la
+# bandeja de recibidos: cada palabra por su cuenta, por el PRINCIPIO de una palabra y con sus formas equivalentes
+# —la sigla, el nombre entero, el sinónimo, la raíz de `punku/siglas.yml`—. Una ficha de caso es toda ficha: no hay
+# aquí un «texto del documento» que separar, así que no hace falta la cascada de ámbitos de la bandeja.
+CAMPOS_CASO = (Caso.titulo, Caso.clave, Caso.entidad, Caso.resumen, Caso.provincia, Caso.distrito)
+
+
+def condiciones_de_busqueda(q: str) -> list:
+    """Lo que exige cada palabra de lo buscado a una ficha de caso (pura; 2026-12-09): que empiece una palabra, sin
+    tildes ni mayúsculas, en su título, su clave, su entidad, su resumen o su lugar. Todas las palabras (y); de cada
+    una basta UNA de sus formas (o)."""
+    def sin_tildes(col):
+        return func.translate(func.lower(col), entradas_svc.CON_TILDE, entradas_svc.SIN_TILDE)
+
+    return [or_(*[sin_tildes(c).op("~")(bsq.patron(f)) for c in CAMPOS_CASO for f in grupo])
+            for grupo in bsq.grupos_de_busqueda(q)]
+
+
 async def _filtrar(sesion: AsyncSession, tipo: str, estado: str, q: str, provincia: str, distrito: str, semaforo: str,
                    pendientes: bool, limite: int) -> list[dict]:
     consulta = select(Caso)
@@ -105,8 +127,7 @@ async def _filtrar(sesion: AsyncSession, tipo: str, estado: str, q: str, provinc
     if semaforo:
         consulta = consulta.where(Caso.semaforo == semaforo)
     if q.strip():
-        t = f"%{q.strip()}%"
-        consulta = consulta.where(or_(Caso.titulo.ilike(t), Caso.clave.ilike(t), Caso.entidad.ilike(t), Caso.resumen.ilike(t)))
+        consulta = consulta.where(*condiciones_de_busqueda(q))
     filas = (await sesion.execute(consulta.order_by(Caso.actualizado_en.desc()).limit(limite))).scalars().all()
     docs, pend = await _conteos(sesion, [c.id for c in filas])
     salida = [svc.como_dict(c, docs.get(c.id, 0), pend.get(c.id, 0)) for c in filas]

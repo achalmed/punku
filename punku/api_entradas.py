@@ -476,14 +476,8 @@ CAMPOS_FICHA = (Entrada.remitente_cargo, Entrada.nombre_original, Entrada.refere
 CAMPOS_TEXTO = (Entrada.texto,)
 
 
-def _patron(forma: str, entera: bool = False) -> str:
-    r"""La forma como expresión regular de PostgreSQL que casa con el PRINCIPIO DE UNA PALABRA (pura; 2026-12-09).
-
-    Antes se comparaba con LIKE «%mina%» y «mina» salía en «denominación», «lámina» y «terminal», y «agua» en
-    «paraguas»: el ruido del que se quejó Edison. Con `\m` (principio de palabra, el único escape de letra que se usa)
-    «mina» halla «minas» y «minería» pero no «denominación». Sigue siendo PREFIJO, para que un nombre a medias
-    —«manri», «ayacu»— encuentre a Manrique y a Ayacucho."""
-    return "\\m" + re.sub(r"([^a-z0-9])", r"\\\1", forma) + ("\\M" if entera else "")
+# El patrón de palabra vive en la capa pura, porque lo usan dos buscadores: la bandeja y las fichas de caso.
+_patron = bsq.patron
 
 
 def _dice(col, formas: list[str], entera: bool = False):

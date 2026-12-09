@@ -16,6 +16,8 @@ Todo aquí es PURO salvo la lectura de `siglas.yml` (una vez por proceso). Lo pr
 """
 from __future__ import annotations
 
+import re
+
 from functools import lru_cache
 from pathlib import Path
 
@@ -146,3 +148,16 @@ def grupos_de_busqueda(q: str, maximo: int = 10) -> list[list[str]]:
             grupos.append(variantes(terminos[i]))
             i += 1
     return grupos[:maximo]
+
+
+def patron(forma: str, entera: bool = False) -> str:
+    r"""La forma como expresión regular de PostgreSQL que casa con el PRINCIPIO DE UNA PALABRA (pura; 2026-12-09).
+
+    Antes se comparaba con LIKE «%mina%» y «mina» salía en «denominación», «lámina» y «terminal», y «agua» en
+    «paraguas»: el ruido del que se quejó Edison. Con `\m` (principio de palabra) «mina» halla «minas» y «minería»
+    pero no «denominación». Sigue siendo PREFIJO, para que un nombre a medias —«manri», «ayacu»— encuentre a Manrique
+    y a Ayacucho; con `entera`, `\M` cierra también el final y la palabra ha de ser exactamente esa.
+
+    Lo usan la bandeja de recibidos (`api_entradas`) y las fichas de caso (`api_casos`).
+    """
+    return "\\m" + re.sub(r"([^a-z0-9])", r"\\\1", forma) + ("\\M" if entera else "")

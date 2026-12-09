@@ -6,6 +6,15 @@ estado: activo
 
 ## [Unreleased]
 
+- **Las fichas de caso se buscan como los recibidos** (2026-12-09, Edison, repasando qué buscadores quedaban:
+  «¿y de los demás módulos también?»). El de Fichas de caso era el más tosco de todos: metía TODO lo escrito dentro
+  de un solo `%…%`, así que «mina apurimac» no hallaba nada si las dos palabras no estaban pegadas y en ese orden, y
+  «mina» salía en «determinación». Ahora usa lo mismo que la bandeja: cada palabra por su cuenta (todas, en
+  cualquier orden), por el PRINCIPIO de una palabra, sin tildes y con las formas equivalentes de `punku/siglas.yml`
+  —la sigla, el nombre entero, el sinónimo, la raíz—, sobre el título, la clave, la entidad, el resumen y el lugar.
+  El patrón de palabra pasó a `punku/busqueda.py` (`patron`), que es donde ya vivía lo puro, porque ahora lo usan
+  los dos buscadores. Una ficha de caso es toda ficha, así que no necesita la cascada de ámbitos de la bandeja.
+
 - **El buscador de recibidos compara por PALABRA, y mira primero la ficha** (2026-12-09, Edison, con la mejora del
   mismo día ya en producción: «pongo una palabra y muestra documentos que nada tienen que ver; por ejemplo con agua, o
   mina o minería muestra documentos que nada tienen que ver»). El buscador comparaba por FRAGMENTO (`LIKE '%mina%'`),
