@@ -422,26 +422,53 @@ def archivo_del_resultado(val: dict, textos: list[str]) -> int | None:
 # solicitud, con su saludo y su «Atentamente») va primero; una norma publicada, una matriz, un cuadro o un anexo, después.
 # Es solo el orden de partida: el resultado del prompt lo corrige y la persona lo cambia con las flechas.
 
-_RE_NOMBRE_REMITE = re.compile(r"\b(?:oficio|of|carta|solicitud|memorando|memorandum|memo|escrito|informe|pedido|"
+# QUÉ CLASE DE DOCUMENTO ES (2026-12-08, Edison: «este es el doc principal pero lo puso como anexo 2»): el que REMITE
+# (un oficio, una carta, una solicitud) pesa más que lo que suele ir REMITIDO (un informe, un escrito). Hasta hoy valían
+# lo mismo, así que en un envío de un oficio y dos informes del MEF «Informe-1052-2022-EF-53.04.pdf» ganaba por decir
+# «informe» y el oficio, llamado con el nombre del destinatario, sacaba cero.
+_RE_NOMBRE_REMITE = re.compile(r"\b(?:oficio|of|carta|solicitud|memorando|memorandum|memo|pedido|"
                                r"invitacion|citacion|requerimiento)\b")
+_RE_NOMBRE_REMITIDO = re.compile(r"\b(?:escrito|informe)\b")
 _RE_NOMBRE_ANEXO = re.compile(r"\b(?:anexo|anexos|matriz|cuadro|formato|ficha|plano|planos|panel|fotos?|ley|leyes|decreto|"
                               r"resolucion|reglamento|ordenanza|peruano|norma|normas|separata|directiva|presupuesto|"
                               r"planilla|padron|listado|relacion|expediente|consolidado|consolidacion|reporte|tabla)\b")
-_RE_TEXTO_REMITE = re.compile(r"\b(?:de mi (?:especial )?consideracion|me dirijo a usted|es grato dirigirme|tengo el agrado|"
-                              r"tengo el honor|me es grato|atentamente|sin otro particular|hago propicia la oportunidad|"
-                              r"senor(?:a)? congresista|senor(?:a)? diputad[oa]|presente\.?\s+asunto)\b")
+# Y lo dice el MEMBRETE, no solo el nombre del archivo: el que llega como «DIPUTADO RAMOS TINEO, CÉSAR AUGUSTO.pdf»
+# dice «OFICIO N° 022-2026» en su primera plana. Solo en la cabecera (`_CABEZA`), con su número al lado y MANDA EL
+# PRIMERO: un informe que en su referencia cita un oficio sigue siendo el informe, porque su propio código va antes.
+_SERIE = r"\s*(?:n|nro|num)?\s*\d"
+_RE_CABEZA_REMITE = re.compile(_RE_NOMBRE_REMITE.pattern + _SERIE)
+_RE_CABEZA_REMITIDO = re.compile(_RE_NOMBRE_REMITIDO.pattern + _SERIE)
+_CABEZA = 400
+# Las fórmulas con que un documento se dirige a alguien, en singular y en PLURAL (2026-12-08: una confederación escribe
+# «De nuestra mayor consideración» y «Le hacemos llegar nuestros saludos», y ninguna de las dos se reconocía).
+_RE_TEXTO_REMITE = re.compile(r"\b(?:de (?:mi|nuestra) (?:mayor |especial )?consideracion|(?:me dirijo|nos dirigimos) a usted|"
+                              r"es grato dirigir(?:me|nos)|(?:tengo|tenemos) el (?:agrado|honor)|(?:me|nos) es grato|"
+                              r"(?:hago|hacemos) llegar|atentamente|sin otro particular|hago propicia la oportunidad|"
+                              r"senor(?:a)? congresista|senor(?:a)? diputad[oa]|diputad[oa] del congreso|"
+                              r"presente\.?\s+asunto)\b")
 _RE_TEXTO_NORMA = re.compile(r"\b(?:normas legales|diario oficial el peruano|el presidente de la republica por cuanto|"
                              r"ha dado la ley siguiente|se resuelve|registrese,? comuniquese)\b")
 
 
+def _puntos_del_membrete(cabeza: str) -> int:
+    """Qué documento dice ser, por el PRIMER código que aparece en su cabecera: 3 si es de los que remiten, 1 si es de los
+    que suelen ir remitidos, 0 si no dice ninguno (puro)."""
+    remite, remitido = _RE_CABEZA_REMITE.search(cabeza), _RE_CABEZA_REMITIDO.search(cabeza)
+    if remite and (not remitido or remite.start() < remitido.start()):
+        return 3
+    return 1 if remitido else 0
+
+
 def puntaje_principal(nombre: str, texto: str) -> int:
-    """¿Cuánto parece el documento que remite a los demás? Por el nombre del archivo y la primera parte del texto: más si se
-    dirige a alguien, menos si es una norma, una matriz o un anexo (puro)."""
+    """¿Cuánto parece el documento que remite a los demás? Por el nombre del archivo, por lo que dice su MEMBRETE y por la
+    primera parte del texto: más si es un oficio, una carta o una solicitud y si se dirige a alguien; menos si es una
+    norma, una matriz o un anexo (puro)."""
     n = _plano(Path(nombre or "").stem.replace("_", " ").replace("-", " "))
     t = _plano((texto or "")[:4000])
     puntos = 0
-    puntos += 3 if _RE_NOMBRE_REMITE.search(n) else 0
+    puntos += 3 if _RE_NOMBRE_REMITE.search(n) else (1 if _RE_NOMBRE_REMITIDO.search(n) else 0)
     puntos -= 3 if _RE_NOMBRE_ANEXO.search(n) else 0
+    puntos += _puntos_del_membrete(t[:_CABEZA])
     puntos += 2 * min(2, len(_RE_TEXTO_REMITE.findall(t)))
     puntos -= 3 if _RE_TEXTO_NORMA.search(t) else 0
     return puntos

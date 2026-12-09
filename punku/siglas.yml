@@ -1,0 +1,118 @@
+# punku/siglas.yml — las SIGLAS y las palabras equivalentes de la búsqueda de recibidos (2026-12-09; punku/busqueda.py).
+#
+# Edison: «el usuario busca solo con palabras clave, porque no se acuerda de muchos datos; solo busca con siglas,
+# asunto, número o nombre incompletos y no logra ubicar el documento». Un documento dice «Ministerio de Educación» en
+# su membrete y quien busca escribe «MINEDU»: sin esta tabla no se encuentran nunca.
+#
+# Aquí, y solo aquí, se declara:
+#   - `siglas`: sigla → nombre completo. Buscar la sigla halla también el nombre, y buscar el nombre (sus palabras
+#     seguidas, en ese orden) halla también la sigla.
+#   - `equivalencias`: grupos de palabras que al buscar valen lo mismo; cualquiera de ellas halla a las demás.
+# Se escriben COMO SE LEEN, con sus tildes: así los muestra la lista («También se buscó “Ministerio de Educación”»).
+# Para comparar, `punku/busqueda.py` los baja a minúsculas y les quita las tildes, igual que a lo que se escribe en el
+# buscador. Nada de aquí es de la entidad: son entidades públicas del Estado peruano (CLAUDE.md, «Nada de la entidad»).
+# Una sigla nueva es una línea más en este archivo. Lo comprueba tests/test_busqueda.py.
+#
+# Lo que NO entra: siglas de dos o tres letras que son palabras o nombres corrientes («ANA» es la Autoridad Nacional
+# del Agua, y también media bandeja de remitentes; «UNI» está dentro de «universidad», «unidad» y «comunidad»).
+version: 1
+
+siglas:
+  # --- ministerios ----------------------------------------------------------------------------------------------
+  PCM: Presidencia del Consejo de Ministros
+  MINEDU: Ministerio de Educación
+  MINSA: Ministerio de Salud
+  MEF: Ministerio de Economía y Finanzas
+  MTC: Ministerio de Transportes y Comunicaciones
+  MIDIS: Ministerio de Desarrollo e Inclusión Social
+  MIDAGRI: Ministerio de Desarrollo Agrario y Riego
+  MINAGRI: Ministerio de Agricultura
+  MINAM: Ministerio del Ambiente
+  MINEM: Ministerio de Energía y Minas
+  MINCETUR: Ministerio de Comercio Exterior y Turismo
+  MINCUL: Ministerio de Cultura
+  MINJUSDH: Ministerio de Justicia y Derechos Humanos
+  MINJUS: Ministerio de Justicia
+  MIMP: Ministerio de la Mujer y Poblaciones Vulnerables
+  MTPE: Ministerio de Trabajo y Promoción del Empleo
+  MVCS: Ministerio de Vivienda, Construcción y Saneamiento
+  PRODUCE: Ministerio de la Producción
+  MININTER: Ministerio del Interior
+  MINDEF: Ministerio de Defensa
+  RREE: Ministerio de Relaciones Exteriores
+
+  # --- organismos y entidades ----------------------------------------------------------------------------------
+  CGR: Contraloría General de la República
+  JNE: Jurado Nacional de Elecciones
+  ONPE: Oficina Nacional de Procesos Electorales
+  RENIEC: Registro Nacional de Identificación y Estado Civil
+  SUNAT: Superintendencia Nacional de Aduanas y de Administración Tributaria
+  SUNARP: Superintendencia Nacional de los Registros Públicos
+  SUNEDU: Superintendencia Nacional de Educación Superior Universitaria
+  SUNASS: Superintendencia Nacional de Servicios de Saneamiento
+  SUSALUD: Superintendencia Nacional de Salud
+  INDECOPI: Instituto Nacional de Defensa de la Competencia
+  INDECI: Instituto Nacional de Defensa Civil
+  INEI: Instituto Nacional de Estadística e Informática
+  OEFA: Organismo de Evaluación y Fiscalización Ambiental
+  OSCE: Organismo Supervisor de las Contrataciones del Estado
+  OSIPTEL: Organismo Supervisor de Inversión Privada en Telecomunicaciones
+  OSINERGMIN: Organismo Supervisor de la Inversión en Energía y Minería
+  SENASA: Servicio Nacional de Sanidad Agraria
+  SENAMHI: Servicio Nacional de Meteorología e Hidrología
+  SERNANP: Servicio Nacional de Áreas Naturales Protegidas
+  SERVIR: Autoridad Nacional del Servicio Civil
+  ESSALUD: Seguro Social de Salud
+  SIS: Seguro Integral de Salud
+  PNP: Policía Nacional del Perú
+  COFOPRI: Organismo de Formalización de la Propiedad Informal
+  PROVIAS: Proyecto Especial de Infraestructura de Transporte
+  OTASS: Organismo Técnico de la Administración de los Servicios de Saneamiento
+  AGRORURAL: Programa de Desarrollo Productivo Agrario Rural
+  PRONIED: Programa Nacional de Infraestructura Educativa
+  PRONABEC: Programa Nacional de Becas y Crédito Educativo
+  FONCODES: Fondo de Cooperación para el Desarrollo Social
+  QALIWARMA: Programa Nacional de Alimentación Escolar
+  CUNAMAS: Programa Nacional Cuna Más
+  DEVIDA: Comisión Nacional para el Desarrollo y Vida sin Drogas
+  UGEL: Unidad de Gestión Educativa Local
+  DRE: Dirección Regional de Educación
+  DIRESA: Dirección Regional de Salud
+  DIRANDRO: Dirección Antidrogas
+  GORE: Gobierno Regional
+  UNSCH: Universidad Nacional de San Cristóbal de Huamanga
+  UNMSM: Universidad Nacional Mayor de San Marcos
+  UNALM: Universidad Nacional Agraria La Molina
+
+  # --- lo que llega al despacho (público, nada del cliente) -----------------------------------------------------
+  PL: proyecto de ley
+  SR: semana de representación
+  STD: sistema de trámite documentario
+  MPV: mesa de partes virtual
+  PIP: proyecto de inversión pública
+  CUI: código único de inversiones
+  PIA: presupuesto institucional de apertura
+  PIM: presupuesto institucional modificado
+  POI: plan operativo institucional
+  TUPA: texto único de procedimientos administrativos
+  FUT: formulario único de trámite
+  RUC: registro único de contribuyentes
+  DNI: documento nacional de identidad
+  JASS: Junta Administradora de Servicios de Saneamiento
+  APAFA: Asociación de Padres de Familia
+  CODISEC: Comité Distrital de Seguridad Ciudadana
+  CORESEC: Comité Regional de Seguridad Ciudadana
+  AAHH: asentamiento humano
+  ONG: organización no gubernamental
+
+# Palabras que al buscar valen lo mismo: escribir cualquiera halla a todas. Solo sinónimos de verdad, y ninguno que
+# esté DENTRO de otro (buscar «municipalidad» ya halla «municipalidades»): lo que sobra aquí ensucia toda la lista.
+equivalencias:
+  - [municipalidad, municipio, muni]
+  - [colegio, institución educativa]
+  - [posta, centro de salud, puesto de salud]
+  - [carretera, trocha, camino vecinal]
+  - [pedido, solicitud]
+  - [queja, reclamo]
+  - [presupuesto, partida presupuestal]
+  - [agua potable, saneamiento]

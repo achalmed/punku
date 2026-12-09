@@ -534,7 +534,7 @@ function Entradas() {
           {filtrosActivos > 0 && <Button size="small" onClick={quitarFiltros} sx={{ minWidth: 0, py: 0 }}>Quitar filtros</Button>}
           {nota && (
             <Typography variant="caption" sx={{ width: '100%', color: tonoDeBusqueda(busqueda), display: 'flex', alignItems: 'center', gap: 0.5 }}>
-              {busqueda?.modo === 'aproximada' && <InfoOutlinedIcon sx={{ fontSize: 14 }} />}{nota}
+              {busqueda && busqueda.modo !== 'exacta' && <InfoOutlinedIcon sx={{ fontSize: 14 }} />}{nota}
             </Typography>
           )}
           {/* Ordenar y filtrar por etiquetas (2026-11-10, Edison: «poner el botón de ordenar, filtrar, etc. las fichas»). */}
@@ -573,7 +573,7 @@ function Entradas() {
       {lista?.length === 0 && (
         <Vacio icono={<MoveToInboxOutlinedIcon />} titulo={busqueda ? `Nada con «${q.trim()}»` : 'Nada con estos filtros'}
           texto={busqueda
-            ? 'Se buscó en el asunto, el remitente, el número, el texto del documento y sus anexos. Pruebe con menos palabras, o entre comillas para la frase exacta.'
+            ? 'Se buscó en el asunto, el remitente, el número, el texto del documento y sus anexos, también por la sigla, por el nombre entero y por palabras parecidas. Pruebe con menos palabras, o entre comillas para la frase exacta.'
             : filtrosActivos ? 'Quite algún filtro o busque otra cosa.' : 'Lo que llegue al despacho aparecerá aquí.'}
           accion={!soloLectura ? <Box sx={{ mt: 1, width: '100%', maxWidth: 360 }}><ZonaSoltar alElegir={abrirSubida} /></Box> : undefined} />
       )}

@@ -6,6 +6,66 @@ estado: activo
 
 ## [Unreleased]
 
+- **El buscador de recibidos halla por sigla, por raíz de la palabra y por parecido** (2026-12-09, Edison, sobre el
+  buscador de la bandeja: «no encuentra lo que se está buscando; el usuario busca solo con palabras clave, porque no
+  se acuerda de muchos datos: busca con siglas, asunto, número o nombre incompletos y no logra ubicar el documento»).
+  Exigir todas las palabras y aflojar a «las que más cumpla» (2026-12-03) no alcanzaba: comparaba el término LETRA POR
+  LETRA, así que «MINEDU» no hallaba nunca al «Ministerio de Educación» y «Manrrique» no hallaba nada. Tres capas
+  nuevas, las tres probadas (`tests/test_busqueda.py`, 18 pruebas):
+  - **Cada término vale por sus formas equivalentes** (`punku/busqueda.py`, nuevo): su sigla o su nombre entero, sus
+    sinónimos y su raíz. «MINEDU» busca también «ministerio de educacion» y al revés; «UGEL», «GORE», «PL», «CUI» y
+    otras noventa siglas públicas están en `punku/siglas.yml`, que es donde se agrega la que falte —una línea, sin
+    tocar código—. Basta UNA forma por término (o); entre términos se siguen exigiendo todos (y).
+  - **El nombre de una sigla es UNA exigencia, no varias.** «gobierno regional de ayacucho» pide el gobierno regional
+    junto, no «gobierno» en un sitio y «regional» en otro.
+  - **La raíz halla la palabra escrita de otro modo.** «invitaciones» busca además «invit», que está en «invitación»,
+    «invitamos» e «invitado»; «interculturales» halla «intercultural». Solo si la raíz queda con cinco letras o más:
+    de «andes» no se saca «and», que estaría dentro de media lista.
+  - **Y si no hay nada, lo que se PARECE** (tercer intento, `hay_parecido`): «Manrrique» trae a «Manrique Puelles» y
+    «Lombardy» a «Lombardi». Se mide con trigramas de PostgreSQL (`pg_trgm`, que `punku/db.py` instala si la base lo
+    permite y cuya falta no rompe nada) sobre lo que identifica al recibido —asunto, remitente, cargo, número de
+    documento y nombre del archivo—, nunca sobre el texto entero del PDF, y solo con términos de cuatro letras o más.
+  - **Lo que se le dice a quien busca se lee como se escribe.** Visto en pantalla: la nota mostraba «ministerio de
+    educacion» sin tildes y, peor, «puell» o «fernand», que son las raíces del motor y a nadie le dicen nada. Ahora
+    `siglas.yml` guarda los nombres con sus tildes («Ministerio de Educación»), se normalizan solo para comparar, y
+    la nota omite las raíces. Fuera de la tabla quedan las siglas que son palabras corrientes («ANA» es la Autoridad
+    Nacional del Agua y también media bandeja de remitentes; «UNI» está dentro de «universidad» y «comunidad»).
+  - **La lista dice con cuál de los tres halló.** «También se buscó «ministerio de educacion».» cuando la sigla
+    aportó; «Nada decía «manrrique»: esto se le parece.» cuando hubo que recurrir al parecido. El orden pone arriba lo
+    que trae la palabra TAL COMO se escribió (3 puntos), luego lo que trae una forma equivalente (2) y luego el resto
+    (1); si se halló por parecido, manda el parecido.
+
+
+- **Juntar tres archivos en un recibido ya no borra lo que el prompt leyó de cada uno** (2026-12-08, Edison, con un
+  envío de un oficio y dos informes: «cuando son documentos distintos el resultado del prompt aplica bien sus datos a
+  cada doc, pero cuando es un documento con tres archivos los anexos no tienen datos»). El resultado listaba los tres
+  como documentos distintos y cada uno quedaba con su ficha en SU fila; al tocar «Un documento con 3 archivos», la
+  ficha del anexo se leía de otro sitio (`fichas_anexos`) y salían once líneas vacías —«Sin número», «Sin tipo», «Sin
+  asunto»—. No era solo la pantalla: al registrar, el anexo viajaba con `ficha: {}` y lo leído se perdía.
+  - Ahora la ficha de un archivo del envío sale de **lo que el prompt ya leyó de él**, esté donde esté: la suya manda
+    y lo que falte sale de los campos de su fila y de su `ficha_extra` (a quién va, qué pide, las observaciones).
+    Vale igual para «Pegar para este anexo», que ya no pisa lo leído antes. Lo vacío nunca viaja: no borra lo escrito
+    a mano. La regla es pura y se prueba (`envio.ts::fichaDeLoLeido`, `web/pruebas/ordenEnvio.test.ts`).
+  - **Y encabeza el que remite a los demás** (Edison: «este es el doc principal pero lo puso como anexo 2»). El orden
+    de partida lo da `registro.puntaje_principal`, que puntúa por el NOMBRE del archivo antes de leer nada, y
+    «Informe-1052-2022-EF-53.04-LPDerecho.pdf» ganaba por decir «informe», mientras el oficio llegaba de tercero con
+    un nombre que no dice qué es. Al juntarlos se decide otra vez, ya con la CLASE que el prompt leyó de cada uno:
+    oficio, carta o solicitud encabezan; informe, resolución o acta son lo remitido. Sin clase leída no se mueve nada
+    y las flechas siguen mandando (`envio.ts::principalDelEnvio`).
+- **El orden de partida mira el membrete, no solo el nombre del archivo** (2026-12-08, el mismo envío). El oficio de la
+  confederación llegó como «DIPUTADO RAMOS TINEO, CÉSAR AUGUSTO.pdf» —el nombre del DESTINATARIO, que no dice qué
+  es— y sacaba cero, mientras «Informe-1052-2022-EF-53.04-LPDerecho.pdf» ganaba +3 por decir «informe». Quedaba de
+  anexo antes de que nadie pegara nada. Tres correcciones a `registro.puntaje_principal`:
+  - **Lo que remite pesa más que lo remitido.** Oficio, carta, solicitud, memorando, invitación, citación y
+    requerimiento valen 3; informe y escrito, 1. Antes valían lo mismo los nueve.
+  - **El membrete cuenta.** Un documento dice su código en su primera plana: se lee en los primeros 400 caracteres y
+    **manda el PRIMERO**, así que un informe que cita un oficio en su «Referencia» sigue siendo el informe —su propio
+    código va antes— y un oficio llamado con el nombre de su destinatario ya no sale de cero.
+  - **Las fórmulas de cortesía, también en plural.** Una confederación escribe «De nuestra mayor consideración» y «Le
+    hacemos llegar nuestros saludos»; la regla solo conocía «de mi consideración» y «me dirijo a usted». Con eso el
+    oficio pasa a 7 puntos y el informe a 6: encabeza desde que se suben los PDF, sin tocar las flechas. Sigue siendo
+    el orden de PARTIDA; el resultado del prompt y la persona lo corrigen.
+
 - **Descartar borra todo menos el nombre** (2026-12-07, Edison: «toma la mejor decisión»). Lo que CITA a un recibido le
   sobrevive: un evento de la Agenda ligado a uno eliminado dibujaba «entrada:268», su identificador interno. A los 30
   días la papelera lo descartaba de verdad y entonces ya no había a quién preguntar. Ahora `papelera.descartar` borra
@@ -1059,7 +1119,7 @@ estado: activo
   («Recibido completo»). Se hace sola tras registrar (y tras el OCR), una vez, y a mano con «⋯ › Separar documentos…».
 - **El expediente en un PDF** (`GET /api/entradas/{id}/expediente?ids=…`; «Expediente…» en Archivos): el principal y los
   anexos que se marquen, en su orden, en un solo PDF.
-- **El remitente nunca es el destinatario ni el despacho** (Edison: «¿cómo va a salir como remitente Alejandro Manay?»):
+- **El remitente nunca es el destinatario ni el despacho** (Edison: «¿cómo va a salir como remitente el propio diputado?»):
   `cruzar_remitente` salta el bloque «Señor: …» y deja fuera a las personas e instituciones con las siglas del despacho; un
   contacto enlazado que no es quien firma no se muestra como remitente (`remitente_contacto_distinto`, con aviso).
 - **Cada archivo se llama por el documento que es** (2026-11-08, Edison: «el prompt ya identifica el número y el tipo, y eso es el

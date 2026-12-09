@@ -14,6 +14,7 @@ Partes nueva y lo de antes quedaría a la vista de nadie (lo aprendido con el ch
 """
 from __future__ import annotations
 
+import logging
 from collections.abc import AsyncGenerator
 
 from sqlalchemy import text
@@ -21,6 +22,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 
 from punku.config import url_base
 
+log = logging.getLogger("qillqa.punku.db")
 motor = create_async_engine(url_base(), pool_pre_ping=True)
 SesionPunku = async_sessionmaker(motor, expire_on_commit=False)
 
@@ -139,6 +141,16 @@ async def _sin_separar() -> bool:
         return False
 
 
+# Lo que la base da SI PUEDE: nada de esto es necesario para arrancar y cada una va en su propia transacción, porque
+# fallar aquí (sin permiso para crear extensiones, por ejemplo) no puede tumbar el arranque.
+#   - pg_trgm: comparar por parecido, el tercer intento de la búsqueda de recibidos cuando no halla nada
+#     (2026-12-09, `punku/api_entradas.py::hay_parecido`: «Manrrique» halla a «Manrique»). Sin ella la búsqueda hace lo
+#     de siempre y nadie se entera.
+MIGRACIONES_OPCIONALES = (
+    "CREATE EXTENSION IF NOT EXISTS pg_trgm",
+)
+
+
 async def preparar() -> None:
     """Su base (si falta), sus tablas, sus migraciones y, en la misma base que la plataforma, su ajuste (idempotente).
     Se NIEGA a arrancar sobre su base propia vacía si la documental aún tiene sus datos (separe primero)."""
@@ -172,6 +184,12 @@ async def preparar() -> None:
             await conexion.execute(text(
                 "INSERT INTO punku_ajustes (clave, valor) SELECT clave, valor FROM ajustes "
                 "WHERE despacho_id = 1 AND clave = ANY(:claves) ON CONFLICT (clave) DO NOTHING"), {"claves": list(AJUSTES)})
+    for sql in MIGRACIONES_OPCIONALES:
+        try:
+            async with motor.begin() as conexion:
+                await conexion.execute(text(sql))
+        except Exception:
+            log.warning("La base no admitió «%s»; se sigue sin eso.", sql, exc_info=True)
 
 
 async def separar(aplicar: bool = False) -> dict:

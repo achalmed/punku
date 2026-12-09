@@ -46,6 +46,7 @@ from punku import papelera
 from punku import plazos
 from punku import tipologia
 from punku import entradas as svc
+from punku import busqueda as bsq
 from punku.texto import nombre_documento
 from punku import eventos as punku_eventos
 from punku import puertos
@@ -352,11 +353,19 @@ async def listar(
     if sin_agendar:
         cond.append(~Entrada.ficha_extra.has_key("agenda_evento"))
     # Palabra por palabra, todas y en cualquier orden, sin tildes ni mayúsculas (2026-11-13): cada una en lo propio, en el
-    # número de registro o de expediente y en la institución o la persona vinculadas del directorio.
-    pares: list[tuple[str, object]] = []
-    for palabra in svc.palabras_de_busqueda(q):
-        vinculados = await puertos.en_el_directorio(palabra) if len(palabra) >= 3 else (set(), set())
-        pares.append((palabra, condicion_de_palabra(palabra, *vinculados)))
+    # número de registro o de expediente y en la institución o la persona vinculadas del directorio. Cada término vale
+    # además por sus formas equivalentes —su sigla, su nombre entero, sus sinónimos y su raíz (2026-12-09,
+    # `punku/busqueda.py`)—, y el directorio se consulta con todas ellas: «MINEDU» halla al Ministerio de Educación.
+    pares: list[tuple[list[str], object]] = []
+    for grupo in bsq.grupos_de_busqueda(q):
+        instituciones: set[int] = set()
+        personas: set[int] = set()
+        for forma in grupo[:3]:
+            if len(forma) >= 3:
+                i, pe = await puertos.en_el_directorio(forma)
+                instituciones |= i
+                personas |= pe
+        pares.append((grupo, condicion_de_palabra(grupo, instituciones, personas)))
     for tid in [t for t in etiqueta.split(",") if t.strip().isdigit()][:6]:
         cond.append(Entrada.etiquetas.contains([int(tid)]))
     if tipo_remitente:
@@ -367,17 +376,32 @@ async def listar(
             cond.append(Entrada.ficha_extra["remitente_tipo"].astext == rem.tipo_de_filtro(tipo_remitente))
         except ValueError as error:
             raise HTTPException(422, str(error)) from None
-    # Qué exige lo buscado (2026-12-03, Edison: «frente de defensa del agua» no hallaba nada): TODAS las palabras; y si
-    # así no queda ninguno, las que cada uno cumpla, con el que cumple más arriba. La lista lo avisa en vez de callar.
+    # Qué exige lo buscado (2026-12-03, Edison: «frente de defensa del agua» no hallaba nada): TODAS las palabras; si así
+    # no queda ninguno, las que cada uno cumpla, con el que cumple más arriba; y si TAMPOCO, lo que se PARECE a lo
+    # buscado (2026-12-09: «Manrrique» por «Manrique»). La lista avisa con cuál de los tres halló, en vez de callar.
     busqueda = None
+    grupos = [g for g, _ in pares]
     if pares:
+        async def cuantos(condicion) -> int:
+            return (await sesion.execute(select(func.count()).select_from(Entrada).where(*cond, condicion))).scalar_one()
+
         todas = and_(*[c for _, c in pares])
-        modo = "exacta"
-        if len(pares) > 1 and not (await sesion.execute(
-                select(func.count()).select_from(Entrada).where(*cond, todas))).scalar_one():
-            modo = "aproximada"
-        cond.append(todas if modo == "exacta" else or_(*[c for _, c in pares]))
-        busqueda = {"modo": modo, "palabras": [p for p, _ in pares], "ignoradas": svc.ignoradas_de_busqueda(q)}
+        modo, exige = "exacta", todas
+        if not await cuantos(todas):
+            n = 0
+            if len(pares) > 1:
+                modo, exige = "aproximada", or_(*[c for _, c in pares])
+                n = await cuantos(exige)
+            parecido = None if n else (condicion_de_parecido(grupos) if await hay_parecido(sesion) else None)
+            if parecido is not None and await cuantos(parecido):
+                modo, exige = "parecida", parecido
+        cond.append(exige)
+        # Las otras formas con que se buscó cada término, para que la lista pueda decirlo («MINEDU» → «Ministerio de
+        # Educación»): las que no escribió la persona, con sus tildes y sin las raíces, que son del motor y a nadie le
+        # dicen nada («puell» por «puelles»).
+        tambien = list(dict.fromkeys(bsq.etiqueta(f) for g in grupos for f in g[1:] if not bsq.es_raiz(f, g[0])))
+        busqueda = {"modo": modo, "palabras": [g[0] for g in grupos], "ignoradas": svc.ignoradas_de_busqueda(q),
+                    "tambien": tambien}
     panel = None
     if seleccion is not None:
         from punku import consolidados as cons
@@ -400,8 +424,10 @@ async def listar(
         Entrada.fecha_recepcion.desc(), Entrada.id.desc(),
     )
     if pares and orden not in criterios:
-        # Con búsqueda y sin un orden elegido, primero lo que más se acerca a lo buscado (2026-12-03).
-        de_siempre = (puntaje_de_busqueda(pares).desc(), *de_siempre)
+        # Con búsqueda y sin un orden elegido, primero lo que más se acerca a lo buscado (2026-12-03); si se halló por
+        # parecido, primero lo que más se le parece (2026-12-09).
+        de_siempre = ((puntaje_de_parecido(grupos) if busqueda and busqueda["modo"] == "parecida"
+                       else puntaje_de_busqueda(pares)).desc(), *de_siempre)
     filas = (await sesion.execute(
         select(Entrada).where(*cond)
         .order_by(*criterios.get(orden, de_siempre))
@@ -440,14 +466,21 @@ CAMPOS_DEBILES = (Entrada.referencia, Entrada.resumen, Entrada.texto, Entrada.no
                   Entrada.distrito)
 
 
-def condicion_de_palabra(palabra: str, instituciones: set[int] = frozenset(), personas: set[int] = frozenset()):
+def condicion_de_palabra(palabra, instituciones: set[int] = frozenset(), personas: set[int] = frozenset()):
     """Lo que una palabra de la búsqueda exige a un recibido (pura; 2026-11-13, más campos el 2026-12-03): que aparezca,
     sin tildes ni mayúsculas, en lo que lo identifica (`CAMPOS_FUERTES`) o en el resto de su ficha y su texto
     (`CAMPOS_DEBILES`), en el nombre, la descripción o el TEXTO de uno de sus anexos, o en el expediente de la mesa
     virtual; o que sea su número de registro («REC-2026-00012», «2026-12»); o que su institución o persona vinculada sea
-    una de las que el directorio halló con esa palabra."""
+    una de las que el directorio halló con esa palabra.
+
+    `palabra` puede ser un GRUPO de formas equivalentes (`punku/busqueda.py`: la sigla y su nombre, los sinónimos, la
+    raíz): basta que aparezca UNA; la primera manda para el número de registro (2026-12-09)."""
+    formas = [palabra] if isinstance(palabra, str) else [f for f in palabra if f]
+    palabra = formas[0]
+
     def tiene(col):
-        return _sin_tildes(col).contains(palabra, autoescape=True)
+        col = _sin_tildes(col)
+        return or_(*[col.contains(f, autoescape=True) for f in formas])
 
     opciones = [tiene(c) for c in CAMPOS_FUERTES + CAMPOS_DEBILES]
     # Un memorial lo firma el frente, no quien lo trajo: lo buscado también se busca en los anexos (2026-12-03).
@@ -467,14 +500,72 @@ def condicion_de_palabra(palabra: str, instituciones: set[int] = frozenset(), pe
     return or_(*opciones)
 
 
-def puntaje_de_busqueda(pares: list[tuple[str, object]]):
-    """Cuánto se acerca un recibido a lo buscado (pura; 2026-12-03): 3 por cada palabra que esté en lo que lo identifica
-    (`CAMPOS_FUERTES`), 1 por cada una que esté en cualquier otra parte. Ordena la lista cuando hay búsqueda y pone
-    arriba lo que cumple MÁS palabras cuando ninguna las cumple todas (la búsqueda aproximada)."""
-    partes = [case((or_(*[_sin_tildes(c).contains(palabra, autoescape=True) for c in CAMPOS_FUERTES]), 3),
-                   (cond, 1), else_=0)
-              for palabra, cond in pares]
+def puntaje_de_busqueda(pares: list[tuple[object, object]]):
+    """Cuánto se acerca un recibido a lo buscado (pura; 2026-12-03, con las formas equivalentes el 2026-12-09): 3 por
+    cada palabra TAL COMO se escribió que esté en lo que lo identifica (`CAMPOS_FUERTES`), 2 si lo que está ahí es una
+    forma equivalente suya (su sigla, su nombre entero, su raíz) y 1 por cada una que esté en cualquier otra parte.
+    Ordena la lista cuando hay búsqueda y pone arriba lo que cumple MÁS palabras cuando ninguna las cumple todas (la
+    búsqueda aproximada)."""
+    def fuerte(formas):
+        return or_(*[_sin_tildes(c).contains(f, autoescape=True) for c in CAMPOS_FUERTES for f in formas])
+
+    partes = [case((fuerte(formas[:1]), 3), (fuerte(formas[1:]), 2), (cond, 1), else_=0) if len(formas) > 1
+              else case((fuerte(formas), 3), (cond, 1), else_=0)
+              for formas, cond in [([p] if isinstance(p, str) else list(p), c) for p, c in pares]]
     return reduce(operator.add, partes) if partes else literal(0)
+
+
+# --- el tercer intento: lo que SE PARECE a lo buscado (2026-12-09) ----------------------------------------------------
+# Edison: quien busca escribe «Manrrique» o «Fernandes» y no halla nada. Cuando ni exigiendo todas las palabras ni
+# exigiendo una sola sale algo, se buscan los recibidos cuyo asunto, remitente o documento tengan una palabra PARECIDA
+# (trigramas de PostgreSQL, extensión pg_trgm). Si la base no la tiene, este intento no existe y todo sigue igual.
+CAMPOS_PARECIDO = (Entrada.asunto, Entrada.remitente, Entrada.remitente_cargo, Entrada.documento, Entrada.nombre_original)
+UMBRAL_PARECIDO = 0.55
+MINIMO_PARECIDO = 4   # con menos letras, todo se parece a todo
+
+_trigramas: bool | None = None
+
+
+async def hay_parecido(sesion: AsyncSession) -> bool:
+    """Si la base sabe comparar por parecido (pg_trgm instalada). Se pregunta una vez por proceso; `to_regproc` no
+    revienta la transacción cuando la función no existe."""
+    global _trigramas
+    if _trigramas is None:
+        from sqlalchemy import text
+
+        try:
+            _trigramas = bool((await sesion.execute(text("SELECT to_regproc('word_similarity') IS NOT NULL"))).scalar())
+        except Exception:   # una base que no es PostgreSQL: sin este intento
+            log.warning("No se pudo saber si la base compara por parecido; la búsqueda no lo intentará.", exc_info=True)
+            _trigramas = False
+    return _trigramas
+
+
+def _formas_parecibles(grupo) -> list[str]:
+    formas = [grupo] if isinstance(grupo, str) else list(grupo)
+    return [f for f in formas if len(f) >= MINIMO_PARECIDO]
+
+
+def parecido_de_grupo(grupo):
+    """Cuánto se parece lo mejor de un recibido a un término (0 a 1, pura): la palabra más cercana en su asunto, su
+    remitente, su cargo, su número de documento o el nombre del archivo."""
+    formas = _formas_parecibles(grupo)
+    if not formas:
+        return literal(0.0)
+    return func.greatest(*[func.word_similarity(f, _sin_tildes(c)) for c in CAMPOS_PARECIDO for f in formas])
+
+
+def condicion_de_parecido(grupos: list) -> object | None:
+    """Que al recibido se le parezca AL MENOS UNO de los términos buscados (pura). None si ninguno tiene letras
+    suficientes para comparar por parecido."""
+    partes = [parecido_de_grupo(g) >= UMBRAL_PARECIDO for g in grupos if _formas_parecibles(g)]
+    return or_(*partes) if partes else None
+
+
+def puntaje_de_parecido(grupos: list):
+    """Cuánto se parece un recibido a todo lo buscado (pura): la suma de los parecidos de cada término."""
+    partes = [parecido_de_grupo(g) for g in grupos if _formas_parecibles(g)]
+    return reduce(operator.add, partes) if partes else literal(0.0)
 
 
 async def _mesa(sesion: AsyncSession, ids: list[int]) -> dict[int, dict]:

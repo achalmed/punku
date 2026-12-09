@@ -50,7 +50,7 @@ import { campoImpreso, porQuePreguntarImpreso } from './impreso'
 import { Segmentado } from './estilo'
 import FormularioFicha from './FormularioFicha'
 import PropuestaEvento, { cuandoDe } from './PropuestaEvento'
-import { ordenDeLlegada } from './envio'
+import { fichaDeLoLeido, ordenDeLlegada, principalDelEnvio } from './envio'
 import { DIRIGIDOS, VIAS, atencionDe, datosDe, fechaCorta, type Perteneciente, type Analizado, type DatosFicha, type EventoPropuesto, type FichaDeArchivo, type Parentesco, type PropuestasEntrada } from './modelo'
 import { ACEPTA, formatoLegible } from './ArchivosRecibido'
 import IngresoRegistro from './IngresoRegistro'
@@ -336,6 +336,34 @@ export default function SubirEntradas({
 
   const cambiar = (i: number, cambio: Partial<Fila>) => setFilas((fs) => fs.map((f, j) => (j === i ? { ...f, ...cambio } : f)))
 
+  /**
+   * LA FICHA PROPIA DE UN ARCHIVO DEL ENVÍO (2026-12-08, Edison: «los anexos no tienen datos, o sea no lee el resultado
+   * del prompt adecuadamente»): la suya (`fichas_anexos`, o lo pegado para ese anexo), y si no la tiene, lo que el
+   * RESULTADO DEL PROMPT dejó en su fila cuando se leyó como documento aparte (`repartir`). Así, juntar en un solo
+   * recibido lo que el prompt listó como documentos distintos no borra lo leído de cada uno.
+   *
+   * La ficha automática del PDF no cuenta: no es lo que el prompt leyó, y el aviso «el resultado no trajo la ficha de
+   * este anexo» tiene que seguir saliendo cuando de verdad no la trajo.
+   */
+  const fichaDeArchivo = (f: Fila): FichaDeArchivo =>
+    (f.pegado ? fichaDeLoLeido(f.fichaPropia, f.datos, f.propuestas?.ficha_extra) : (f.fichaPropia ?? {})) as FichaDeArchivo
+
+  /** Juntar los archivos en UN recibido: el que remite a los demás encabeza, por la clase que el prompt leyó de cada
+   *  uno (2026-12-08); si no se leyó ninguna, se quedan como están. Solo al JUNTARLOS: tocar el chip ya elegido no
+   *  deshace el orden que alguien puso con las flechas. */
+  const juntarEnUnEnvio = () => {
+    if (unEnvio) return
+    setUnEnvio(true)
+    setFilas((fs) => {
+      const pos = fs.filter(valida).map((f) => fs.indexOf(f))
+      const k = pos.length > 1 ? principalDelEnvio(pos.map((i) => fichaDeArchivo(fs[i]))) : 0
+      if (k <= 0) return fs
+      const n = [...fs]
+      ;[n[pos[0]], n[pos[k]]] = [n[pos[k]], n[pos[0]]]
+      return n
+    })
+  }
+
   /** Lee el resultado del prompt y lo aplica a la ficha de la fila `i`; → si se aplicó. Nunca falla en silencio. */
   /** El resultado del prompt corrido sobre UN anexo (2026-12-07): llena SOLO su ficha, sin tocar el envío. Devuelve los
    *  avisos del servidor; lanza si el texto no es el formato, y la ventana lo dice. */
@@ -344,8 +372,9 @@ export default function SubirEntradas({
       method: 'POST', body: JSON.stringify({ texto, nombre: fila.a.nombre }),
     }).catch((e) => { throw new Error(motivoPegado(e)) })
     // Lo pegado MANDA sobre lo que trajo la corrida del envío, que es justo lo que se viene a corregir; lo que el
-    // resultado no trae se queda como estaba, para no borrar lo que una persona ya escribió a mano.
-    cambiar(i, { fichaPropia: { ...(fila.fichaPropia ?? {}), ...r.ficha } })
+    // resultado no trae se queda como estaba, para no borrar lo que una persona ya escribió a mano (ni lo que se leyó
+    // de este archivo como documento aparte, 2026-12-08).
+    cambiar(i, { fichaPropia: { ...fichaDeArchivo(fila), ...r.ficha } })
     return r.avisos ?? []
   }
 
@@ -630,7 +659,7 @@ export default function SubirEntradas({
       const lista = aRegistrar(fs)
       const grupo = unEnvio ? fs.filter(valida) : []
       // Un anexo viaja con su descripción y su ficha propia (2026-11-07).
-      const anexo = (x: Fila) => ({ token: x.a.token, nombre: x.a.nombre, descripcion: x.descripcion, ficha: x.fichaPropia ?? {}, calibre_id: x.calibre ?? null })
+      const anexo = (x: Fila) => ({ token: x.a.token, nombre: x.a.nombre, descripcion: x.descripcion, ficha: fichaDeArchivo(x), calibre_id: x.calibre ?? null })
       const items = lista.map((f) => ({
         token: f.a.token, nombre: f.a.nombre, ...f.datos, origen_campos: origenDe(f),
         // Los códigos que leyó la regla y los que trajo el prompt; lo demás de la ficha (2026-11-07).
@@ -718,9 +747,9 @@ export default function SubirEntradas({
         {conVisor && token && panelDocumento(f, token)}
         {/* Un anexo a la vista: su propia ficha. Lo del envío (pegado, ingreso, aviso) sigue en el principal. */}
         {conDatos && anexo && (
-          <FichaAnexo valor={anexo.fichaPropia ?? {}} nombre={anexo.a.nombre}
-            papel={`Anexo ${k} de ${archivos.length - 1}`} vacia={!Object.keys(anexo.fichaPropia ?? {}).length}
-            alCambiar={(c) => cambiar(iAnexo, { fichaPropia: { ...(anexo.fichaPropia ?? {}), ...c } })}
+          <FichaAnexo valor={fichaDeArchivo(anexo)} nombre={anexo.a.nombre}
+            papel={`Anexo ${k} de ${archivos.length - 1}`} vacia={!Object.keys(fichaDeArchivo(anexo)).length}
+            alCambiar={(c) => cambiar(iAnexo, { fichaPropia: { ...fichaDeArchivo(anexo), ...c } })}
             alVerPrincipal={() => setVisorToken(f.a.token ?? null)}
             alPegar={(t) => pegarEnAnexo(iAnexo, anexo, t)} alCopiarPrompt={copiarPromptRecibido} />
         )}
@@ -767,7 +796,7 @@ export default function SubirEntradas({
     const k = archivos.indexOf(enVista)
     const iEnVista = filas.indexOf(enVista)
     // Lo que dice la ficha del anexo manda sobre el nombre del archivo (el prompt ya lo nombró).
-    const comoSeLlama = (k > 0 && (enVista.fichaPropia?.documento || '').trim()) || enVista.a.nombre
+    const comoSeLlama = (k > 0 && (fichaDeArchivo(enVista).documento || '').trim()) || enVista.a.nombre
     const pertenece = k > 0 ? perteneceDe(enVista) : null
     return (
       <Box sx={{ position: { md: 'sticky' }, top: { md: 8 }, alignSelf: 'start', minWidth: 0 }}>
@@ -1046,7 +1075,7 @@ export default function SubirEntradas({
         {/* Varios archivos: un documento con sus anexos (por omisión) o documentos distintos. */}
         {validas.length > 1 && (
           <Box sx={{ display: 'flex', gap: 0.75, flexWrap: 'wrap', alignItems: 'center', mt: 1.5 }}>
-            <Chip label={`Un documento con ${validas.length} archivos`} onClick={() => setUnEnvio(true)}
+            <Chip label={`Un documento con ${validas.length} archivos`} onClick={juntarEnUnEnvio}
               color={unEnvio ? 'primary' : 'default'} variant={unEnvio ? 'filled' : 'outlined'} sx={{ fontWeight: unEnvio ? 600 : 400 }} />
             <Chip label="Documentos distintos" onClick={() => setUnEnvio(false)}
               color={!unEnvio ? 'primary' : 'default'} variant={!unEnvio ? 'filled' : 'outlined'} sx={{ fontWeight: !unEnvio ? 600 : 400 }} />

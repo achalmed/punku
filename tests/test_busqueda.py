@@ -91,3 +91,87 @@ def test_el_puntaje_pesa_mas_lo_que_identifica_al_recibido():
     sql = _sql(puntaje_de_busqueda(pares))
     assert sql.count("CASE WHEN") == 2 and "THEN 3" in sql and "THEN 1" in sql and "ELSE 0" in sql
     assert "lower(entradas.asunto)" in sql.split("THEN 3")[0]
+
+
+# --- las formas equivalentes de cada término (2026-12-09, punku/busqueda.py) ------------------------------------------
+
+from punku import busqueda as b  # noqa: E402
+
+
+def test_la_raiz_solo_cuando_queda_algo_con_que_buscar():
+    assert b.raiz("invitaciones") == "invit", "«invit» halla invitación, invitamos e invitado"
+    assert b.raiz("interculturales") == "intercultural"
+    assert b.raiz("dialogos") == "dialogo"
+    assert b.raiz("solicitamos") == "solicit"
+    assert b.raiz("andes") == "andes", "«and» estaría dentro de media lista"
+    assert b.raiz("agua") == "agua"
+    assert b.raiz("00451") == "00451", "un número no tiene raíz"
+    assert b.raiz("frente de defensa") == "frente de defensa", "una frase entrecomillada se busca entera"
+
+
+def test_la_sigla_halla_el_nombre_entero_y_al_reves():
+    assert b.grupos_de_busqueda("MINEDU") == [["minedu", "ministerio de educacion"]]
+    assert b.grupos_de_busqueda("Ministerio de Educación") == [["ministerio de educacion", "minedu"]]
+    assert b.grupos_de_busqueda("ugel huanta") == [["ugel", "unidad de gestion educativa local"], ["huanta"]]
+
+
+def test_el_nombre_de_una_sigla_es_UNA_exigencia_no_varias():
+    """«gobierno regional de ayacucho» pide el gobierno regional, no «gobierno» por un lado y «regional» por otro."""
+    assert b.grupos_de_busqueda("gobierno regional de ayacucho") == [["gobierno regional", "gore"], ["ayacucho"]]
+
+
+def test_los_sinonimos_del_yaml_y_la_raiz_entran_en_el_grupo():
+    assert b.variantes("municipio")[:3] == ["municipio", "municipalidad", "muni"]
+    assert b.variantes("invitaciones") == ["invitaciones", "invit"]
+    assert b.variantes("huanta") == ["huanta"]
+    assert len(b.variantes("solicitud")) <= b.MAXIMO_VARIANTES
+
+
+def test_la_tabla_de_siglas_esta_normalizada_como_la_base():
+    siglas, equivalencias = b.tabla()
+    assert "minedu" in siglas and siglas["minedu"] == "ministerio de educacion"
+    for sigla, nombre in siglas.items():
+        assert sigla == e.termino_de_busqueda(sigla) and nombre == e.termino_de_busqueda(nombre)
+        assert sigla.isalnum(), f"«{sigla}» no es una sigla"
+    for grupo in equivalencias:
+        assert len(grupo) > 1 and all(x == e.termino_de_busqueda(x) for x in grupo)
+
+
+def test_la_condicion_acepta_un_grupo_de_formas():
+    sql = _sql(condicion_de_palabra(["minedu", "ministerio de educacion"]))
+    assert "'minedu'" in sql and "'ministerio de educacion'" in sql
+    assert _sql(condicion_de_palabra("minedu")).count("'minedu'") < sql.count("'m")
+
+
+def test_el_puntaje_prefiere_la_palabra_tal_como_se_escribio():
+    """Lo que dice «MINEDU» sale antes que lo que dice «Ministerio de Educación» (3 contra 2)."""
+    sql = _sql(puntaje_de_busqueda([(["minedu", "ministerio de educacion"], condicion_de_palabra(["minedu"]))]))
+    assert "THEN 3" in sql and "THEN 2" in sql and "THEN 1" in sql
+    assert "'minedu'" in sql.split("THEN 3")[0] and "'ministerio de educacion'" in sql.split("THEN 3")[1].split("THEN 2")[0]
+
+
+def test_el_parecido_solo_con_letras_suficientes():
+    from punku.api_entradas import condicion_de_parecido, puntaje_de_parecido
+
+    assert condicion_de_parecido([["pl"], ["451"]]) is None, "con tres letras o menos, todo se parece a todo"
+    sql = _sql(condicion_de_parecido([["manrrique"]]))
+    assert "word_similarity('manrrique'" in sql and ">= 0.55" in sql
+    assert "entradas.texto" not in sql, "el parecido se mide en lo que identifica al recibido, no en todo el PDF"
+    assert "word_similarity" in _sql(puntaje_de_parecido([["manrrique"]]))
+
+
+def test_lo_que_se_le_dice_a_quien_busca_lleva_sus_tildes_y_no_la_raiz():
+    """La nota de la lista es para leerla: «Ministerio de Educación», no «ministerio de educacion» ni «puell»."""
+    assert b.etiqueta("ministerio de educacion") == "Ministerio de Educación"
+    assert b.etiqueta("minedu") == "MINEDU"
+    assert b.etiqueta("huanta") == "huanta", "lo que no está en el YAML se dice tal cual"
+    assert b.es_raiz("puell", "puelles") and b.es_raiz("fernand", "fernandes")
+    assert not b.es_raiz("ministerio de educacion", "minedu") and not b.es_raiz("puelles", "puelles")
+
+
+def test_ninguna_sigla_es_una_palabra_corriente():
+    """«ANA» es la Autoridad Nacional del Agua y también media bandeja de remitentes; «UNI» está dentro de
+    «universidad», «unidad» y «comunidad». Una sigla así ensucia toda la lista."""
+    siglas = b.tabla()[0]
+    for prohibida in ("ana", "uni", "cc", "ie"):
+        assert prohibida not in siglas

@@ -359,6 +359,43 @@ def test_el_resultado_se_busca_en_cada_archivo_del_envio():
     assert reg.archivo_del_resultado(_ENVIO_BLOQUE, [_ENVIO_MATRIZ, ""]) is None
 
 
+# El envío del 2026-12-08: un oficio de una confederación y dos informes del MEF. El oficio llegó con el nombre del
+# DESTINATARIO por archivo, así que su nombre no decía nada; el informe ganaba por llamarse «Informe-…» y quedaba de
+# principal (Edison: «este es el doc principal pero lo puso como anexo 2»).
+_CONAOMP = ("CONFEDERACIÓN NACIONAL DE OBREROS MUNICIPALES DEL PERU «CONAOMP». Registro de Confederación ROOSP MTPE "
+            "N° 014240-2023-MTPE/1/20.2. OFICIO N° 022-2026. SEÑOR: RAMOS TINEO, CÉSAR AUGUSTO. DIPUTADO DEL "
+            "CONGRESO PERUANO. De nuestra mayor consideración; Le hacemos llegar nuestros saludos a nombre del Comité "
+            "Ejecutivo Nacional para expresar y solicitar lo siguiente:")
+_INFORME_MEF = ("MINISTERIO DE ECONOMÍA Y FINANZAS. INFORME N° 1052-2022-EF/53.04. Para: Director General de Gestión "
+                "Fiscal. Asunto: aplicación del sueldo mínimo a los obreros municipales. Referencia: Oficio N° "
+                "000006-2022-SERVIR. Me dirijo a usted con relación al documento de la referencia. Atentamente,")
+
+
+def test_el_oficio_encabeza_aunque_el_archivo_se_llame_como_el_destinatario():
+    """2026-12-08: el membrete dice «OFICIO N° 022-2026» aunque el archivo se llame «DIPUTADO RAMOS TINEO….pdf»."""
+    oficio = reg.puntaje_principal("DIPUTADO RAMOS TINEO, CÉSAR AUGUSTO.pdf", _CONAOMP)
+    informe = reg.puntaje_principal("Informe-1052-2022-EF-53.04-LPDerecho.pdf", _INFORME_MEF)
+    suelto = reg.puntaje_principal("_APLICACION_DEL_SUELDO_MINIMO_.pdf", "Aplicación del sueldo mínimo vital a los obreros municipales.")
+    assert oficio > informe > suelto
+
+
+def test_el_informe_que_cita_un_oficio_sigue_siendo_el_informe():
+    """Manda el PRIMER código de la cabecera: el propio va en el membrete, el citado en la referencia."""
+    assert reg._puntos_del_membrete(reg._plano("INFORME N° 1052-2022-EF/53.04. Referencia: Oficio N° 000006-2022.")) == 1
+    assert reg._puntos_del_membrete(reg._plano("OFICIO N° 022-2026. Adjunto el Informe N° 1052-2022-EF.")) == 3
+    # Sin código en la cabecera no se inventa nada; una palabra suelta, sin su número, tampoco cuenta.
+    assert reg._puntos_del_membrete(reg._plano("Matriz de consolidación de aportes.")) == 0
+    assert reg._puntos_del_membrete(reg._plano("En respuesta a su oficio del mes pasado.")) == 0
+
+
+def test_las_formulas_de_cortesia_tambien_en_plural():
+    """2026-12-08: una confederación escribe «De nuestra mayor consideración» y «Le hacemos llegar nuestros saludos»."""
+    plural = reg._plano("De nuestra mayor consideración; le hacemos llegar nuestros saludos. Nos dirigimos a usted.")
+    singular = reg._plano("De mi consideración: me dirijo a usted. Tengo el agrado de saludarlo.")
+    assert len(reg._RE_TEXTO_REMITE.findall(plural)) >= 3
+    assert len(reg._RE_TEXTO_REMITE.findall(singular)) >= 3
+
+
 def test_el_que_remite_tiene_mas_puntos_que_la_matriz_y_la_norma():
     oficio = reg.puntaje_principal("OFICIO 031-2026 SINATBISSA ESSALUD CN - DIPUTADO.pdf", _ENVIO_OFICIO)
     matriz = reg.puntaje_principal("MATRIZ DE CONSOLIDACIÓN DE APORTES ESSALUD 24.08.2026.pdf", _ENVIO_MATRIZ)

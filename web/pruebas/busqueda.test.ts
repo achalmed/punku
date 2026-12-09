@@ -25,3 +25,18 @@ test('exacta sin resultados: se dice qué faltó', () => {
   assert.equal(notaDeBusqueda({ modo: 'exacta', palabras: ['agua'], ignoradas: [] }, 0), 'Nada tiene «agua».')
   assert.equal(tonoDeBusqueda({ modo: 'exacta', palabras: ['agua'], ignoradas: [] }), 'text.secondary')
 })
+
+test('parecida: no había esa palabra y salen las que se le parecen', () => {
+  const b = { modo: 'parecida' as const, palabras: ['manrrique'], ignoradas: [] }
+  assert.equal(notaDeBusqueda(b, 2), 'Nada decía «manrrique»: esto se le parece.')
+  assert.equal(tonoDeBusqueda(b), 'warning.main')
+  const dos = { modo: 'parecida' as const, palabras: ['rivas', 'lombardy'], ignoradas: [] }
+  assert.equal(notaDeBusqueda(dos, 1), 'Nada decía todo eso: esto se le parece.')
+})
+
+test('las otras formas con que se buscó se dicen cuando sirvieron', () => {
+  const b = { modo: 'exacta' as const, palabras: ['minedu'], ignoradas: [], tambien: ['ministerio de educacion'] }
+  assert.equal(notaDeBusqueda(b, 4), 'También se buscó «ministerio de educacion».')
+  assert.equal(notaDeBusqueda(b, 0), 'Nada tiene «minedu».', 'con la lista vacía, decir cómo se buscó estorba')
+  assert.equal(tonoDeBusqueda(b), 'text.secondary')
+})
