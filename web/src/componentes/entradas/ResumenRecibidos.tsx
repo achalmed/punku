@@ -18,7 +18,7 @@ import ButtonBase from '@mui/material/ButtonBase'
 import MoveToInboxOutlinedIcon from '@mui/icons-material/MoveToInboxOutlined'
 import ChevronRightIcon from '@mui/icons-material/ChevronRight'
 import { PALETA, api } from '@qillqa/tiqsi'
-import { hoyIso } from './apoyo'
+import { desdeNuevas, hoyIso } from './apoyo'
 import { type ResumenEntradas } from './modelo'
 import { textoLimite } from './plazo'
 
@@ -28,15 +28,18 @@ const FILAS = 3
 export default function ResumenRecibidos() {
   const navegar = useNavigate()
   const [r, setR] = useState<ResumenEntradas | null>(null)
+  const [nuevas, setNuevas] = useState<number | null>(null)
   useEffect(() => {
     api<ResumenEntradas>('/api/entradas/resumen').then(setR).catch(() => {})
+    // Las nuevas, como en la Mesa de Partes: sin tomar y llegadas en los últimos días (la misma consulta de su lista).
+    api<{ total: number }>(`/api/entradas?estado=nueva&desde=${desdeNuevas()}&limite=1`).then((x) => setNuevas(x.total)).catch(() => {})
   }, [])
   if (!r || r.nuevas + r.en_atencion === 0) return null
   const hoy = hoyIso()
   // «Nuevas» y «a mi cargo» siempre; lo que vence, solo si hay (un cero no avisa nada). Lo demorado (pasó un plazo que puso la
   // regla y nadie fijó) se dice sin color: no es un vencimiento (2026-11-25).
   const cifras = [
-    { t: 'nuevas', n: r.nuevas, ruta: '/recibidos?estado=nueva' },
+    { t: nuevas === 1 ? 'nueva' : 'nuevas', n: nuevas ?? 0, ruta: `/recibidos?estado=nueva&desde=${desdeNuevas()}`, oculta: nuevas === null },
     { t: 'por vencer', n: r.por_vencer, ruta: '/recibidos?por_vencer=1', color: PALETA.avisoOscuro, oculta: !r.por_vencer },
     { t: r.vencidas === 1 ? 'vencida' : 'vencidas', n: r.vencidas, ruta: '/recibidos?vencidas=1', color: PALETA.error, oculta: !r.vencidas },
     { t: r.demoradas === 1 ? 'demorada' : 'demoradas', n: r.demoradas ?? 0, ruta: '/recibidos?demoradas=1', oculta: !r.demoradas },
@@ -74,7 +77,7 @@ export default function ResumenRecibidos() {
         const plazo = textoLimite(e, hoy)
         const asunto = e.asunto || e.documento || 'Documento recibido'
         return (
-          <ButtonBase key={e.id} onClick={() => navegar(`/recibidos?ver=${e.id}`)} title={[asunto, e.remitente].filter(Boolean).join(' · ')}
+          <ButtonBase key={e.id} data-ruta={`/recibidos?ver=${e.id}`} onClick={() => navegar(`/recibidos?ver=${e.id}`)} title={[asunto, e.remitente].filter(Boolean).join(' · ')}
             sx={{ display: 'block', width: '100%', textAlign: 'left', px: 2, py: 0.75, minHeight: 44, '&:hover': { bgcolor: 'action.hover' } }}>
             <Typography component="span" sx={{ minWidth: 0, overflow: 'hidden', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflowWrap: 'anywhere', fontSize: 14, lineHeight: 1.4 }}>{asunto}</Typography>
             {/* El plazo en una columna de ancho fijo y el remitente en la suya (Edison 2026-11-14, «alinear esos datos»):

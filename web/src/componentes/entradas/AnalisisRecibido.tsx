@@ -129,7 +129,7 @@ function Lista({ titulo, items, color, alCopiar }: { titulo: string; items?: str
     <Box>
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
         <Typography variant="overline" sx={{ color: color ?? 'text.secondary', lineHeight: 1.6 }}>{titulo}</Typography>
-        {alCopiar && <Tooltip title="Copiar esta sección"><Button size="small" sx={{ minWidth: 0, p: 0.25 }} onClick={alCopiar}><ContentCopyIcon sx={{ fontSize: 14 }} /></Button></Tooltip>}
+        {alCopiar && <Tooltip title="Copiar esta sección"><Button size="small" sx={{ minWidth: 0, p: 0, minHeight: 24.25 }} onClick={alCopiar}><ContentCopyIcon sx={{ fontSize: 14 }} /></Button></Tooltip>}
       </Box>
       {items.map((x, i) => <Typography key={i} variant="body2" sx={{ pl: 1 }}>• {x}</Typography>)}
     </Box>
@@ -335,7 +335,7 @@ export default function AnalisisRecibido({ entradaId, archivos, archivoId, soloL
               <Typography variant="body2" color="text.secondary">{corta(entrada.finalidad)}</Typography>
               {!!entrada.establece?.length && (
                 <Box>
-                  <Button size="small" sx={{ p: 0, minWidth: 0, textTransform: 'none' }} onClick={() => setVerEstablece(!verEstablece)}>{verEstablece ? 'Ocultar' : 'Ver'} qué establece</Button>
+                  <Button size="small" sx={{ p: 0, minWidth: 0, minHeight: 24, textTransform: 'none' }} onClick={() => setVerEstablece(!verEstablece)}>{verEstablece ? 'Ocultar' : 'Ver'} qué establece</Button>
                   <Collapse in={verEstablece}>{entrada.establece.map((x, i) => <Typography key={i} variant="caption" component="div" sx={{ pl: 1 }}>• {x}</Typography>)}</Collapse>
                 </Box>
               )}
@@ -461,7 +461,7 @@ export default function AnalisisRecibido({ entradaId, archivos, archivoId, soloL
         <Alert severity="success" action={
           <Box sx={{ display: 'flex', gap: 0.5 }}>
             {hecho.casoId && hecho.oficio?.asunto && <Button size="small" color="inherit" disabled={ocupado} onClick={() => void redactarOficio()}>Crear el oficio</Button>}
-            {hecho.casoId && <Button size="small" color="inherit" onClick={() => navegar(`/recibidos?vista=casos&caso=${hecho.casoId}`)}>Abrir el caso</Button>}
+            {hecho.casoId && <Button size="small" color="inherit" data-ruta={`/recibidos?vista=casos&caso=${hecho.casoId}`} onClick={() => navegar(`/recibidos?vista=casos&caso=${hecho.casoId}`)}>Abrir el caso</Button>}
           </Box>
         }>Análisis guardado.</Alert>
       )}
@@ -475,9 +475,9 @@ export default function AnalisisRecibido({ entradaId, archivos, archivoId, soloL
                 <Typography variant="body2" sx={{ flex: 1 }}><b>{h.perfil_etiqueta}</b> · {h.estado === 'aplicado' ? 'llevado a la ficha' : h.estado === 'descartado' ? 'descartado' : 'guardado'}
                   {h.creado_en ? ` · ${new Date(h.creado_en).toLocaleString('es-PE', { dateStyle: 'short', timeStyle: 'short' })}` : ''}{h.usuario ? ` · ${h.usuario}` : ''}
                   {h.archivo_id ? ` · de un anexo` : ''}</Typography>
-                <Button size="small" sx={{ p: 0, minWidth: 0 }} onClick={() => setAbierto(abierto === h.id ? null : h.id)}>{abierto === h.id ? 'Cerrar' : 'Ver'}</Button>
-                <Tooltip title="Copiar este análisis en Markdown"><Button size="small" sx={{ p: 0, minWidth: 0 }} onClick={() => void copiarAnalisis(h.resultado, `${h.perfil_etiqueta} · ${h.resultado.documento ?? ''}`)}><ContentCopyIcon sx={{ fontSize: 16 }} /></Button></Tooltip>
-                {h.caso_id && <Button size="small" sx={{ p: 0, minWidth: 0 }} onClick={() => navegar(`/recibidos?vista=casos&caso=${h.caso_id}`)}>Abrir el caso</Button>}
+                <Button size="small" sx={{ p: 0, minWidth: 0, minHeight: 24 }} onClick={() => setAbierto(abierto === h.id ? null : h.id)}>{abierto === h.id ? 'Cerrar' : 'Ver'}</Button>
+                <Tooltip title="Copiar este análisis en Markdown"><Button size="small" sx={{ p: 0, minWidth: 0, minHeight: 24 }} onClick={() => void copiarAnalisis(h.resultado, `${h.perfil_etiqueta} · ${h.resultado.documento ?? ''}`)}><ContentCopyIcon sx={{ fontSize: 16 }} /></Button></Tooltip>
+                {h.caso_id && <Button size="small" sx={{ p: 0, minWidth: 0, minHeight: 24 }} data-ruta={`/recibidos?vista=casos&caso=${h.caso_id}`} onClick={() => navegar(`/recibidos?vista=casos&caso=${h.caso_id}`)}>Abrir el caso</Button>}
               </Box>
               {h.resumen && abierto !== h.id && <Typography variant="caption" color="text.secondary" sx={{ display: '-webkit-box', WebkitLineClamp: 3, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>{h.resumen}</Typography>}
               <Collapse in={abierto === h.id}>

@@ -382,6 +382,8 @@ export interface IngresoPropuesto {
 
 /** El evento que propone un pegado con agenda (cuerpo de `POST /api/agenda/eventos`). */
 export interface EventoPropuesto {
+  /** «confirmado» si la entidad concedió lo pedido (2026-12-11); sin él, entra por confirmar. */
+  estado?: string
   titulo: string
   tipo: string
   inicio: string
@@ -474,6 +476,8 @@ export interface CambioAgenda {
   cambios: string[]
   /** La actividad leída del documento, tal cual: se manda de vuelta al aplicar. */
   actividad: Record<string, unknown>
+  /** La entidad concede lo que el despacho pidió en el oficio que contesta (2026-12-11): queda confirmada, no por confirmar. */
+  confirma?: boolean
 }
 
 export interface ResumenEntradas {

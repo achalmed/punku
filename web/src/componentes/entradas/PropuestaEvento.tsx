@@ -28,11 +28,13 @@ const lineaDe = (a: ActividadAgenda) => [cuandoDe(a), a.titulo, a.serie ? 'se re
 /** El título de la propuesta según lo que el documento hace en la Agenda. */
 export function tituloPropuesta(existente: boolean, cambio?: CambioAgenda | null): string {
   switch (cambio?.accion) {
-    case 'actualizar': return `${cambio.cambio_nombre}: actualizar la actividad que ya está en la Agenda`
+    // 2026-12-11: la respuesta que concede la reunión que el despacho pidió la confirma; no es una solicitud.
+    case 'actualizar': return `${cambio.confirma ? 'La entidad la confirma' : cambio.cambio_nombre}: actualizar la actividad que ya está en la Agenda`
     case 'nada': return 'Vincular a la actividad que ya está en la Agenda (no cambia nada)'
     case 'elegir': return `${cambio.cambio_nombre}: elija qué actividad de la Agenda es`
     case 'sin_actividad': return `${cambio.cambio_nombre}: no hay en la Agenda una actividad que coincida`
-    default: return existente ? 'Vincular al evento que ya está en la Agenda' : 'Llevar a la Agenda, por confirmar'
+    default: return existente ? 'Vincular al evento que ya está en la Agenda'
+      : cambio?.confirma ? 'Llevar a la Agenda, confirmada (la entidad concede lo que el despacho pidió)' : 'Llevar a la Agenda, por confirmar'
   }
 }
 

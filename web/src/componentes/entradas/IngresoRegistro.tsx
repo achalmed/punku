@@ -36,7 +36,7 @@ export default function IngresoRegistro({ datos, finalidad, propuesto, confirmad
     <Box sx={{ borderRadius: 2, border: '1px solid', px: 1.5, py: 1.25,
       borderColor: porConfirmar ? PALETA.avisoBorde : 'divider', bgcolor: porConfirmar ? PALETA.avisoFondo : 'transparent' }}>
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap', pb: 0.25 }}>
-        <Typography sx={{ fontSize: 12.5, fontWeight: 600, color: porConfirmar ? PALETA.avisoOscuro : 'text.secondary', flex: 1, minWidth: 0 }}>
+        <Typography sx={{ fontSize: 13, fontWeight: 600, color: porConfirmar ? PALETA.avisoOscuro : 'text.secondary', flex: 1, minWidth: 0 }}>
           Cómo llegó y para quién
         </Typography>
         {porConfirmar ? (

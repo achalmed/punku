@@ -13,12 +13,20 @@
  * despacho tiene pendiente, y «De otros», lo que esperamos de ellos—, con lo recibido delante como el universo del que
  * salen. Tres cifras nuevas de lo nuestro («agregar una sección que diga por agendar, para ver las que faltan agendar;
  * y otro también para conocimiento, otro atendidos»): por agendar, para conocimiento y atendidos.
+ *
+ * 2026-12-13: delante de todo, «Ahora»: nuevas, en atención, vencidas y a mi cargo, que no dependen del periodo. Cada una
+ * se cuenta con la MISMA consulta que pinta la lista (`GET /api/entradas`, su `total`), así la cifra y las filas cuadran;
+ * tocarla deja solo ese filtro (quita los del panel) y tocarla otra vez lo quita. Las cifras llegan contando.
+ *
+ * 2026-12-13, el mosaico (Edison: el lenguaje del Inicio nuevo en cada módulo, «de acuerdo a la realidad de cada módulo»):
+ * lo de ahora va en teselas, con «por atender» en tinta (la cifra que manda en la bandeja, que también filtra); el
+ * periodo y sus cifras, en una ficha al lado. Ninguna cifra ni filtro se fue.
  */
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
-import IconButton from '@mui/material/IconButton'
+import ButtonBase from '@mui/material/ButtonBase'
 import Tooltip from '@mui/material/Tooltip'
 import InsightsOutlinedIcon from '@mui/icons-material/InsightsOutlined'
 import Dialog from '@mui/material/Dialog'
@@ -28,9 +36,9 @@ import DialogTitle from '@mui/material/DialogTitle'
 import LinearProgress from '@mui/material/LinearProgress'
 import Typography from '@mui/material/Typography'
 import useMediaQuery from '@mui/material/useMediaQuery'
-import { PALETA, api } from '@qillqa/tiqsi'
-import { rutaDe } from './apoyo'
-import { Cifra, Segmentado } from './estilo'
+import { BotonRedondo, Cuenta, FICHA_MENOR, PALETA, Tesela, api, entrada } from '@qillqa/tiqsi'
+import { DIAS_NUEVA, desdeNuevas, rutaDe } from './apoyo'
+import { Segmentado } from './estilo'
 import { claseDe, fechaCorta, type DocBreve, type EstadisticasRecibidos } from './modelo'
 
 
@@ -41,6 +49,48 @@ const MESES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'set', 'o
 /** «2026-10» → «oct 2026». */
 const mesCorto = (am: string) => `${MESES[Number(am.slice(5, 7)) - 1] ?? ''} ${am.slice(0, 4)}`
 const esAdmin = () => localStorage.getItem('qillqa_rol') === 'administrador'
+
+/** Lo de AHORA (2026-12-13): cuántos hay en cada situación, sin periodo. Cada clave es un filtro de la lista. */
+export interface CifrasAhora { por_atender: number; nuevas: number; en_atencion: number; vencidas: number; mias: number }
+/** La consulta de cada cifra de ahora: la misma que la lista manda al tocarla (los cambios de `FILTRO_AHORA`). */
+export const FILTRO_AHORA: Record<keyof CifrasAhora, Record<string, string>> = {
+  por_atender: { estado: 'abiertas' },
+  // NUEVA no es el estado a secas (2026-12-13, Edison: «¿cuándo un recibido deja de ser nueva? Está considerando muchos
+  // nuevos»): nadie la tomó Y llegó en los últimos días. Lo viejo sin tomar sigue en «por atender», no aquí.
+  get nuevas() { return { estado: 'nueva', desde: desdeNuevas() } },
+  en_atencion: { estado: 'en_atencion' },
+  vencidas: { vencidas: '1' }, mias: { estado: 'abiertas', responsable: 'yo' },
+}
+/** Lo que una cifra quita antes de poner lo suyo: los filtros de enlace, los del panel (`f`) y el responsable. */
+export const SIN_FILTROS: Record<string, string> = { desde: '', hasta: '', estado: '', atencion: '', sin_agendar: '', vencidas: '', demoradas: '', responde: '', propuesta: '', responsable: '', f: '' }
+/** Lo abierto, requiera o no atención, dicho con el panel de filtros (2026-12-13): «por agendar» y «para conocimiento» se
+ *  cuentan así en el servidor (`estadisticas`), y `estado=abiertas` deja fuera lo que no pide nada al despacho: con él la
+ *  lista quedaba con menos filas que la cifra (30 para conocimiento, 12 en la lista). */
+const F_ABIERTOS = JSON.stringify({ estado_etiqueta: { valores: ['Nueva', 'En atención'] } })
+/** Las cifras de ahora, contadas con la consulta de la lista; se piden otra vez cuando cambia `version`. */
+export function useCifrasAhora(version: number): CifrasAhora | null {
+  const [c, setC] = useState<CifrasAhora | null>(null)
+  useEffect(() => {
+    let vivo = true
+    const claves = Object.keys(FILTRO_AHORA) as (keyof CifrasAhora)[]
+    // Cada cifra por su cuenta: si una consulta falla, las demás se pintan igual y esa se queda con lo que tenía.
+    Promise.allSettled(claves.map((k) => {
+      const p = new URLSearchParams({ ...FILTRO_AHORA[k], limite: '1' })
+      if (p.get('vencidas')) p.set('vencidas', 'true')
+      // Con `signal`, el anfitrión no responde con la copia guardada en el equipo: una cifra se lee siempre del servidor.
+      return api<{ total: number }>(`/api/entradas?${p}`, { signal: new AbortController().signal }).then((r) => r.total)
+    })).then((r) => {
+      if (!vivo) return
+      setC((antes) => {
+        const n = { ...(antes ?? { por_atender: 0, nuevas: 0, en_atencion: 0, vencidas: 0, mias: 0 }) }
+        r.forEach((x, i) => { if (x.status === 'fulfilled') n[claves[i]] = x.value })
+        return antes || r.some((x) => x.status === 'fulfilled') ? n : null
+      })
+    })
+    return () => { vivo = false }
+  }, [version])
+  return c
+}
 
 /** Lo que la franja lee de la consulta de la página y cómo la cambia. */
 export interface FiltrosCifras {
@@ -54,10 +104,13 @@ export interface FiltrosCifras {
   demoradas?: boolean
   responde: boolean
   propuesta: boolean
+  responsable?: string
 }
 
-export default function FranjaCifras({ filtros, version, poner, alCambiar, alAvisar }: {
+export default function FranjaCifras({ filtros, ahora, version, poner, alCambiar, alAvisar }: {
   filtros: FiltrosCifras
+  /** Las cifras de ahora (`useCifrasAhora`); null mientras llegan. */
+  ahora?: CifrasAhora | null
   /** Cambia cuando la lista se recarga: las cifras se piden otra vez. */
   version: number
   poner: (cambios: Record<string, string>) => void
@@ -78,7 +131,8 @@ export default function FranjaCifras({ filtros, version, poner, alCambiar, alAvi
     if (filtros.desde) poner({ desde: '' })
   }
   // Cada pastilla es un filtro de la lista: tocarla otra vez lo quita.
-  const base = { desde: '', hasta: '', estado: '', atencion: '', sin_agendar: '', vencidas: '', demoradas: '', responde: '', propuesta: '' }
+  // Una cifra deja SOLO su filtro: quita también los del panel (`f`) y el responsable, o no cuadraría con las filas.
+  const base = SIN_FILTROS
   const sinMas = !filtros.estado && !filtros.atencion && !filtros.sinAgendar && !filtros.vencidas && !filtros.demoradas && !filtros.responde
   const activa = {
     recibidos: Boolean(filtros.desde) && !filtros.hasta && sinMas,
@@ -91,59 +145,111 @@ export default function FranjaCifras({ filtros, version, poner, alCambiar, alAvi
     respuestas: Boolean(filtros.desde) && filtros.responde,
     confirmar: filtros.propuesta,
   }
+  // Las de ahora: sin periodo (`desde` vacío) y sin nada más puesto.
+  const soloAhora = !filtros.desde && !filtros.hasta && !filtros.atencion && !filtros.sinAgendar && !filtros.demoradas && !filtros.responde && !filtros.propuesta
+  const activaAhora: Record<keyof CifrasAhora, boolean> = {
+    por_atender: soloAhora && filtros.estado === 'abiertas' && !filtros.responsable && !filtros.vencidas,
+    nuevas: filtros.estado === 'nueva' && filtros.desde === desdeNuevas() && !filtros.hasta && !filtros.atencion && !filtros.sinAgendar && !filtros.demoradas
+      && !filtros.responde && !filtros.propuesta && !filtros.responsable && !filtros.vencidas,
+    en_atencion: soloAhora && filtros.estado === 'en_atencion' && !filtros.responsable && !filtros.vencidas,
+    vencidas: soloAhora && filtros.vencidas && !filtros.estado && !filtros.responsable,
+    mias: soloAhora && filtros.estado === 'abiertas' && filtros.responsable === 'yo' && !filtros.vencidas,
+  }
+  const alternarAhora = (clave: keyof CifrasAhora) => poner(activaAhora[clave] ? base : { ...base, ...FILTRO_AHORA[clave] })
+  /** Una tesela de ahora: filtra la lista con la misma consulta con que se contó; otra vez, quita el filtro. */
+  const teselaAhora = (clave: keyof CifrasAhora, etiqueta: string, orden: number, extra: { tinta?: boolean; alerta?: boolean; que?: string } = {}) => (
+    // Mientras llegan, la tesela ya ocupa su sitio (con «…»): la franja no salta al cargarse.
+    <Tesela key={clave} etiqueta={etiqueta} n={ahora?.[clave]} valor="…" tinta={extra.tinta} alerta={extra.alerta && (ahora?.[clave] ?? 0) > 0} activa={activaAhora[clave]} orden={orden}
+      alPulsar={ahora ? () => alternarAhora(clave) : undefined} titulo={activaAhora[clave] ? 'Quitar este filtro' : extra.que ?? 'Ver solo estos'}
+      sx={{ flex: { xs: '0 0 auto', sm: '1 1 0', lg: '0 0 auto' }, minWidth: extra.tinta ? { xs: 116, sm: 128, lg: 136 } : { xs: 92, sm: 104, lg: 94 }, minHeight: { xs: 68, md: 72 }, gap: 0.5, py: { xs: 1, md: 1.25 } }} />
+  )
   const alternar = (clave: keyof typeof activa, cambios: Record<string, string>) =>
     poner(activa[clave] ? base : { ...base, ...cambios, ...(clave === 'confirmar' ? {} : { desde: c?.desde ?? '' }) })
   const cifra = (clave: string, valor: number, etiqueta: string, on: boolean, al: () => void, color?: string) => (
-    <Cifra key={clave} valor={valor} etiqueta={etiqueta} activa={on} alPulsar={al} color={color} titulo={on ? 'Quitar este filtro' : 'Ver solo estos'} />
+    <CifraFina key={clave} n={valor} etiqueta={etiqueta} activa={on} alPulsar={al} color={color} titulo={on ? 'Quitar este filtro' : 'Ver solo estos'} />
   )
   /** El rótulo de un grupo de cifras: tenue y pequeño, pegado a las suyas; una raya tenue lo separa del anterior. */
-  const rotulo = (texto: string, primero = false) => (
-    <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, flexShrink: 0, pl: primero ? 0 : 0.75 }}>
-      {!primero && <Box sx={{ width: '1px', height: 28, bgcolor: 'divider', mr: 0.25 }} />}
-      <Typography sx={{ fontSize: 10.5, fontWeight: 700, letterSpacing: '.06em', textTransform: 'uppercase', color: 'text.secondary', whiteSpace: 'nowrap' }}>
+  const rotulo = (texto: string) => (
+    <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexShrink: 0, pl: 0.5 }}>
+      <Box sx={{ width: '1px', height: 28, bgcolor: 'divider' }} />
+      <Typography sx={{ fontSize: 11, fontWeight: 600, letterSpacing: '.06em', textTransform: 'uppercase', color: 'text.secondary', whiteSpace: 'nowrap' }}>
         {texto}
       </Typography>
     </Box>
   )
-  // El periodo como control segmentado y cada cifra como un contador que se toca para filtrar (2026-11-08, rediseño: sin
-  // pastillas). Se desliza de lado en el celular; «Más» queda fijo a la derecha.
+  // El mosaico (2026-12-13): lo de AHORA en teselas, con «por atender» en tinta (la cifra que manda en la bandeja) y las
+  // demás claras; al lado (debajo, donde no cabe), la ficha del PERIODO con su selector y sus cifras en línea, que se
+  // desliza de lado si no entra; «Más» queda fijo a su derecha. Todas filtran igual que antes.
   return (
-    <Box sx={{ borderBottom: '1px solid', borderColor: 'divider', bgcolor: 'background.paper', pl: { xs: 1.5, sm: 2 }, pr: { xs: 0.5, sm: 1 }, py: 0.75, display: 'flex', alignItems: 'center', gap: 1 }}>
-      <Box sx={{ flex: 1, minWidth: 0, display: 'flex', gap: 0.5, alignItems: 'center', overflowX: 'auto', scrollbarWidth: 'none', '&::-webkit-scrollbar': { display: 'none' } }}>
-        <Segmentado valor={periodo} opciones={PERIODOS} alElegir={elegirPeriodo} etiqueta="Periodo de las cifras" />
-        <Box sx={{ width: '1px', height: 28, bgcolor: 'divider', flexShrink: 0, mx: 0.75 }} />
-        {!c ? <Typography variant="caption" color="text.secondary">…</Typography> : (
-          <>
-            {cifra('r', c.recibidos, c.recibidos === 1 ? 'recibido' : 'recibidos', activa.recibidos, () => alternar('recibidos', {}))}
-            {/* LO NUESTRO: lo que el despacho tiene pendiente con lo que llegó. */}
-            {rotulo('Nos toca')}
-            {cifra('a', c.por_atender, 'por atender', activa.atender, () => alternar('atender', { estado: 'abiertas' }))}
-            {c.vencidos > 0 && cifra('v', c.vencidos, c.vencidos === 1 ? 'vencido' : 'vencidos', activa.vencidos, () => alternar('vencidos', { vencidas: '1', estado: '' }), PALETA.error)}
-            {/* Lo demorado (2026-11-25): pasó un plazo que puso la regla; sin color, porque nadie fijó esa fecha. */}
-            {(c.demorados ?? 0) > 0 && cifra('d', c.demorados ?? 0, c.demorados === 1 ? 'demorado' : 'demorados', activa.demorados, () => alternar('demorados', { demoradas: '1', estado: '' }))}
-            {/* Pide fecha en la Agenda y no la tiene (2026-12-07): no depende del periodo, es lo abierto de siempre. */}
-            {(c.por_agendar ?? 0) > 0 && cifra('g', c.por_agendar ?? 0, 'por agendar', activa.agendar,
-              () => alternar('agendar', { estado: 'abiertas', atencion: 'agendar', sin_agendar: '1' }), PALETA.avisoOscuro)}
-            {(c.para_conocimiento ?? 0) > 0 && cifra('c', c.para_conocimiento ?? 0, 'para conocimiento', activa.conocimiento,
-              () => alternar('conocimiento', { estado: 'abiertas', atencion: 'conocimiento' }))}
-            {c.por_confirmar > 0 && cifra('p', c.por_confirmar, 'por confirmar', activa.confirmar, () => alternar('confirmar', { propuesta: '1' }), PALETA.avisoOscuro)}
-            {c.atendidos > 0 && cifra('t', c.atendidos, 'atendidos', activa.atendidos, () => alternar('atendidos', { estado: 'atendidas' }))}
-            {/* DE OTROS: lo que esperamos de quien nos escribe o de quien nos debe respuesta. */}
-            {rotulo('De otros')}
-            {cifra('s', c.respuestas, c.respuestas === 1 ? 'respuesta' : 'respuestas', activa.respuestas, () => alternar('respuestas', { responde: '1' }))}
-            {/* «Faltan» no depende del periodo: los destinatarios de TODOS los documentos enviados con plazo que no respondieron. */}
-            {c.faltan > 0 && (
-              <Cifra key="f" valor={c.faltan} etiqueta={c.faltan === 1 ? 'respuesta falta' : 'respuestas faltan'} alPulsar={() => setMas(true)}
-                color={PALETA.avisoOscuro} titulo="De todos los documentos enviados con plazo, en cualquier periodo" />
-            )}
-          </>
-        )}
+    <Box sx={{ display: 'flex', flexDirection: { xs: 'column', lg: 'row' }, alignItems: 'stretch', gap: { xs: 1, md: 1.5 }, minWidth: 0, flexShrink: 0 }}>
+      {ahora !== undefined && (
+        <Box role="group" aria-label="Ahora"
+          sx={{ display: 'flex', gap: 1, flexShrink: 0, minWidth: 0, overflowX: { xs: 'auto', sm: 'visible' }, scrollbarWidth: 'none', '&::-webkit-scrollbar': { display: 'none' },
+            // El anillo del filtro puesto y la sombra al levantarse no se recortan al deslizar.
+            p: { xs: '4px', sm: 0 }, m: { xs: '-4px', sm: 0 } }}>
+          {teselaAhora('por_atender', 'Por atender', 1, { tinta: true, que: 'Lo abierto que espera atención, de cualquier fecha' })}
+          {teselaAhora('nuevas', ahora?.nuevas === 1 ? 'Nueva' : 'Nuevas', 2, { que: `Llegaron en los últimos ${DIAS_NUEVA} días y nadie las ha tomado` })}
+          {teselaAhora('en_atencion', 'En atención', 3)}
+          {teselaAhora('vencidas', ahora?.vencidas === 1 ? 'Vencida' : 'Vencidas', 4, { alerta: true })}
+          {teselaAhora('mias', 'A mi cargo', 5)}
+        </Box>
+      )}
+      <Box role="group" aria-label="Cifras del periodo"
+        sx={{ ...FICHA_MENOR, flex: 1, display: 'flex', alignItems: 'center', gap: 0.5, pl: { xs: 1, sm: 1.5 }, pr: 0.75, py: 0.75, ...entrada(6) }}>
+        {/* Si no caben, se deslizan de lado: el borde derecho se desvanece para decirlo y la rueda del ratón las mueve. */}
+        <Box onWheel={(e) => { const el = e.currentTarget; if (el.scrollWidth > el.clientWidth && Math.abs(e.deltaY) > Math.abs(e.deltaX)) el.scrollLeft += e.deltaY }}
+          sx={{ flex: 1, minWidth: 0, display: 'flex', gap: 0.5, alignItems: 'center', overflowX: 'auto', scrollbarWidth: 'none', '&::-webkit-scrollbar': { display: 'none' }, pr: 2,
+            maskImage: 'linear-gradient(to right, #000 calc(100% - 20px), transparent)' }}>
+          <Segmentado valor={periodo} opciones={PERIODOS} alElegir={elegirPeriodo} etiqueta="Periodo de las cifras" />
+          {!c ? <Typography variant="caption" color="text.secondary" sx={{ px: 1 }}>…</Typography> : (
+            <>
+              {cifra('r', c.recibidos, c.recibidos === 1 ? 'recibido' : 'recibidos', activa.recibidos, () => alternar('recibidos', {}))}
+              {/* LO NUESTRO: lo que el despacho tiene pendiente con lo que llegó. */}
+              {rotulo('Nos toca')}
+              {cifra('a', c.por_atender, 'por atender', activa.atender, () => alternar('atender', { estado: 'abiertas' }))}
+              {c.vencidos > 0 && cifra('v', c.vencidos, c.vencidos === 1 ? 'vencido' : 'vencidos', activa.vencidos, () => alternar('vencidos', { vencidas: '1', estado: '' }), 'error.main')}
+              {/* Lo demorado (2026-11-25): pasó un plazo que puso la regla; sin color, porque nadie fijó esa fecha. */}
+              {(c.demorados ?? 0) > 0 && cifra('d', c.demorados ?? 0, c.demorados === 1 ? 'demorado' : 'demorados', activa.demorados, () => alternar('demorados', { demoradas: '1', estado: '' }))}
+              {/* Pide fecha en la Agenda y no la tiene (2026-12-07): no depende del periodo, es lo abierto de siempre. */}
+              {(c.por_agendar ?? 0) > 0 && cifra('g', c.por_agendar ?? 0, 'por agendar', activa.agendar,
+                () => alternar('agendar', { f: F_ABIERTOS, atencion: 'agendar', sin_agendar: '1' }), PALETA.avisoOscuro)}
+              {(c.para_conocimiento ?? 0) > 0 && cifra('c', c.para_conocimiento ?? 0, 'para conocimiento', activa.conocimiento,
+                () => alternar('conocimiento', { f: F_ABIERTOS, atencion: 'conocimiento' }))}
+              {c.por_confirmar > 0 && cifra('p', c.por_confirmar, 'por confirmar', activa.confirmar, () => alternar('confirmar', { propuesta: '1' }), PALETA.avisoOscuro)}
+              {c.atendidos > 0 && cifra('t', c.atendidos, 'atendidos', activa.atendidos, () => alternar('atendidos', { estado: 'atendidas' }))}
+              {/* DE OTROS: lo que esperamos de quien nos escribe o de quien nos debe respuesta. */}
+              {rotulo('De otros')}
+              {cifra('s', c.respuestas, c.respuestas === 1 ? 'respuesta' : 'respuestas', activa.respuestas, () => alternar('respuestas', { responde: '1' }))}
+              {/* «Faltan» no depende del periodo: los destinatarios de TODOS los documentos enviados con plazo que no respondieron. */}
+              {c.faltan > 0 && (
+                <CifraFina key="f" n={c.faltan} etiqueta={c.faltan === 1 ? 'respuesta falta' : 'respuestas faltan'} alPulsar={() => setMas(true)}
+                  color={PALETA.avisoOscuro} titulo="De todos los documentos enviados con plazo, en cualquier periodo" />
+              )}
+            </>
+          )}
+        </Box>
+        <BotonRedondo titulo="Cómo van los recibidos: por día, por tipo y por entidad" alPulsar={() => setMas(true)} tamano={36} sx={{ color: 'text.secondary' }}>
+          <InsightsOutlinedIcon />
+        </BotonRedondo>
       </Box>
-      <Tooltip title="Cómo van los recibidos: por día, por tipo y por entidad">
-        <IconButton size="small" onClick={() => setMas(true)} aria-label="Ver más cifras" sx={{ flexShrink: 0 }}><InsightsOutlinedIcon fontSize="small" /></IconButton>
-      </Tooltip>
       <DialogoCifras abierto={mas} c={c} alCerrar={() => setMas(false)} alCambiar={alCambiar} alAvisar={alAvisar} />
     </Box>
+  )
+}
+
+/** Una cifra del periodo: el número arriba y su rótulo abajo, en línea con las demás; se toca para filtrar y, con el
+ *  filtro puesto, lleva su contorno en tinta. El color solo cuando dice algo (vencido, por confirmar). */
+function CifraFina({ n, etiqueta, activa, alPulsar, color, titulo }: { n: number; etiqueta: string; activa?: boolean; alPulsar: () => void; color?: string; titulo: string }) {
+  return (
+    // En un Tooltip y no en `title` (2026-11-13, celular): `title` no sale nunca al tocar.
+    <Tooltip title={titulo} describeChild enterTouchDelay={0} leaveTouchDelay={4000} disableInteractive>
+      <ButtonBase onClick={alPulsar} focusRipple aria-pressed={Boolean(activa)}
+        sx={{ flexShrink: 0, flexDirection: 'column', alignItems: 'flex-start', textAlign: 'left', px: 1, py: 0.5, minHeight: 44, minWidth: 52, borderRadius: '12px', color: 'inherit',
+          border: '1px solid', borderColor: activa ? 'text.primary' : 'transparent', bgcolor: activa ? 'action.hover' : 'transparent', '&:hover': { bgcolor: 'action.hover' } }}>
+        <Box component="span" sx={{ fontSize: 17, fontWeight: 600, lineHeight: 1.2, letterSpacing: '-0.02em', fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap', color: n > 0 && color ? color : 'inherit' }}><Cuenta n={n} /></Box>
+        <Box component="span" sx={{ fontSize: 12, lineHeight: 1.25, color: 'text.secondary', maxWidth: 78, fontWeight: activa ? 600 : 400 }}>{etiqueta}</Box>
+      </ButtonBase>
+    </Tooltip>
   )
 }
 

@@ -7,6 +7,8 @@
  */
 export { default as ResumenRecibidos } from './ResumenRecibidos'
 export type { ResumenEntradas } from './modelo'
+// Desde qué día un recibido cuenta como nuevo (2026-12-13): el Inicio cuenta «Nuevas» con la misma consulta de la lista.
+export { desdeNuevas } from './apoyo'
 export { default as AdminMesaVirtual } from '../AdminMesaVirtual'
 export { default as OficioCui, itemsDeModelos, type ModeloOficio } from '../casos/OficioCui'
 export { default as OficioVariosCui, type CuiElegible } from '../casos/OficioVariosCui'

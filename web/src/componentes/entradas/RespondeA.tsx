@@ -89,7 +89,7 @@ export function ControlDeRespuestas({ docId, entradaId, destinatarioFijado, solo
   const respuesta = (r: { id: number; asunto: string; fecha_recepcion: string; pedido?: string }) => (
     <Typography key={r.id} variant="caption" component="div" noWrap title={r.asunto}
       sx={{ cursor: 'pointer', color: r.id === entradaId ? 'text.primary' : 'text.secondary', fontWeight: r.id === entradaId ? 600 : 400 }}
-      onClick={() => navegar(`/recibidos?ver=${r.id}`)}>
+      data-ruta={`/recibidos?ver=${r.id}`} onClick={() => navegar(`/recibidos?ver=${r.id}`)}>
       {fechaCorta(r.fecha_recepcion)}{r.pedido ? ` · ${pedidoDe(r.pedido)}` : ''}{r.id === entradaId ? ' · este documento' : ''}
     </Typography>
   )

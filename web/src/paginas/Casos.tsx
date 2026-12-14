@@ -15,7 +15,7 @@
  *     acciones, sus análisis, su historial, el oficio del caso y su exportación.
  * `?vista=casos` · `&caso=<id>` abre una · `&buscar=cui:2345678` busca por código.
  */
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useSearchParams } from 'react-router'
 import Alert from '@mui/material/Alert'
 import Box from '@mui/material/Box'
@@ -53,21 +53,18 @@ import UnfoldMoreIcon from '@mui/icons-material/UnfoldMore'
 import TuneIcon from '@mui/icons-material/Tune'
 import ButtonBase from '@mui/material/ButtonBase'
 import Popover from '@mui/material/Popover'
-import IconButton from '@mui/material/IconButton'
 import ListItemIcon from '@mui/material/ListItemIcon'
 import ListItemText from '@mui/material/ListItemText'
 import Menu from '@mui/material/Menu'
-import Tooltip from '@mui/material/Tooltip'
 import MoreVertIcon from '@mui/icons-material/MoreVert'
 import RefreshIcon from '@mui/icons-material/Refresh'
-import { Desplazable, FiltrosFacetados, ListaCatalogo, Marco, useAltoHastaAbajo, PALETA, api, copiarTabla, descargarExcel, descargarTexto, filtrarFacetas, resumenFacetas, tablaCsv, tablaMarkdown, type Seleccion, type TablaExportable } from '@qillqa/tiqsi'
+import { ANCHO_RIEL, AsaLista, BotonRedondo, FICHA, FranjaTitulo, RielLista, VacioFicha, filaElegida, filaVelo, usePanelRecogido, Desplazable, FiltrosFacetados, ListaCatalogo, Marco, useAltoHastaAbajo, PALETA, api, copiarTabla, descargarExcel, descargarTexto, filtrarFacetas, resumenFacetas, tablaCsv, tablaMarkdown, type Seleccion, type TablaExportable } from '@qillqa/tiqsi'
 import { sinGritos, tipologia, type Tipologia } from '../componentes/entradas/modelo'
 import { COLOR_SEMAFORO, sinPrefijo, type CasoBreve } from '../componentes/entradas/CasosRecibido'
 import FichaCaso from '../componentes/casos/FichaCaso'
 import { FACETAS_CUI } from '../componentes/casos/filtrosCui'
 import { facetasDeCasos, registroDeFicha, seleccionAUrl, seleccionDeUrl, seleccionVigente } from '../componentes/casos/facetasCasos'
 import { opcionesDeTipo, rotuloDeTipo } from '../componentes/casos/tiposCaso'
-import { Vacio } from '../componentes/entradas/estilo'
 import { opcionesMesa } from './opciones'
 
 interface CasoFila extends CasoBreve {
@@ -96,6 +93,8 @@ export function codigoDe(q: string): { tipo: string; valor: string } | null {
 export default function Casos() {
   const tema = useTheme()
   const ancha = useMediaQuery(tema.breakpoints.up('md'))
+  // La lista de fichas se recoge para dejarle el ancho a la ficha abierta (2026-12-13).
+  const [listaRecogida, alternarLista] = usePanelRecogido('casos_lista')
   const altoVentana = useAltoHastaAbajo(ancha)
   const [consulta, setConsulta] = useSearchParams()
   const [tipos, setTipos] = useState<Tipologia | null>(null)
@@ -248,11 +247,13 @@ export default function Casos() {
 
   const [anclaFiltros, setAnclaFiltros] = useState<HTMLElement | null>(null)
   const [anclaMas, setAnclaMas] = useState<HTMLElement | null>(null)
+  // El botón redondo no da su elemento al pulsar: el menú se ancla a la caja que lo envuelve.
+  const anclaDeMas = useRef<HTMLElement | null>(null)
   const [anclaTipo, setAnclaTipo] = useState<HTMLElement | null>(null)
   const nFiltros = resumenFacetas(facetas, sel).length
 
   const lista = (
-    <Desplazable sx={{ flex: 1, bgcolor: 'background.paper' }}>
+    <Desplazable sx={{ flex: 1 }} sxContenido={{ pb: 0.75 }}>
       {filas === null && <LinearProgress />}
       {propuesta && (
         <Alert severity="info" sx={{ m: 1.5 }} action={!soloLectura && <Button size="small" color="inherit" onClick={() => void crearDesdePropuesta()}>Crear la ficha</Button>}>
@@ -263,8 +264,8 @@ export default function Casos() {
       {/* Las fichas por tipo (2026-11-08, Edison: «no solo recibimos casos o CUI…»). Eran pestañas; con los tipos de
           2026-11-14 son dieciocho y la barra no escala: un botón con el tipo y su cuenta abre la lista ordenada. */}
       <ButtonBase onClick={(e) => setAnclaTipo(e.currentTarget)} focusRipple aria-haspopup="dialog" aria-label={`Tipo de caso: ${rotuloTipo.titulo}, ${rotuloTipo.cuenta} fichas. Cambiar`}
-        sx={{ display: 'flex', width: '100%', justifyContent: 'space-between', gap: 1, px: 2, minHeight: 44, borderBottom: '1px solid', borderColor: 'divider', textAlign: 'left',
-          '&:hover': { bgcolor: 'action.hover' } }}>
+        sx={{ display: 'flex', width: '100%', justifyContent: 'space-between', gap: 1, px: 2, minHeight: 48, borderBottom: '1px solid', borderColor: 'divider', textAlign: 'left',
+          ...filaVelo }}>
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.25, minWidth: 0 }}>
           <Box sx={{ color: 'text.secondary', display: 'grid', flexShrink: 0 }}>{(tipo && ICONO_TIPO[tipo]) || <FolderSpecialOutlinedIcon fontSize="small" />}</Box>
           <Typography variant="body2" noWrap sx={{ fontWeight: 600 }}>{rotuloTipo.titulo}</Typography>
@@ -292,23 +293,26 @@ export default function Casos() {
         const semaforo = COLOR_SEMAFORO[c.semaforo ?? '']
         return (
           <ButtonBase key={c.id} onClick={() => poner({ caso: String(c.id) })} focusRipple
-            sx={{ display: 'flex', width: '100%', alignItems: 'flex-start', textAlign: 'left', gap: 1.5, pl: 2, pr: 1.75, py: 1.5, borderBottom: '1px solid', borderColor: 'divider', position: 'relative',
-              bgcolor: elegido ? `${PALETA.acento}0F` : 'transparent', '&:hover': { bgcolor: elegido ? `${PALETA.acento}14` : 'action.hover' },
-              '&::before': { content: '""', position: 'absolute', left: 0, top: 8, bottom: 8, width: 3, borderRadius: '0 3px 3px 0', bgcolor: elegido ? PALETA.acento : 'transparent' } }}>
+            aria-current={elegido ? 'true' : undefined}
+            // La fila del mosaico (2026-12-13): un velo al cursor y la elegida en tinta (lo que iba en color hereda la letra).
+            sx={{ display: 'flex', width: 'calc(100% - 12px)', mx: '6px', alignItems: 'flex-start', textAlign: 'left', gap: 1.5, px: 1.25, py: 1.5, borderRadius: '14px', position: 'relative',
+              ...filaVelo,
+              '&::after': { content: '""', position: 'absolute', left: 10, right: 10, bottom: 0, height: '1px', bgcolor: elegido ? 'transparent' : 'divider' },
+              ...(elegido ? { ...filaElegida, '& .fila-icono': { bgcolor: 'background.paper', color: 'text.primary' }, '& .fila-detalle': { opacity: 0.72 } } : {}) }}>
             {/* El tipo de caso en un círculo; el semáforo que pone el equipo, como un punto en su borde (2026-11-08). */}
             <Box sx={{ position: 'relative', flexShrink: 0 }}>
-              <Box sx={{ width: 36, height: 36, borderRadius: '50%', display: 'grid', placeItems: 'center', bgcolor: 'action.selected', color: 'text.secondary' }}>{ICONO_TIPO[c.tipo] ?? <FolderSpecialOutlinedIcon fontSize="small" />}</Box>
-              {semaforo && <Box title={`Semáforo: ${c.semaforo}`} sx={{ position: 'absolute', right: -1, bottom: -1, width: 12, height: 12, borderRadius: '50%', bgcolor: semaforo, border: '2px solid', borderColor: 'background.paper' }} />}
+              <Box className="fila-icono" sx={{ width: 36, height: 36, borderRadius: '50%', display: 'grid', placeItems: 'center', bgcolor: 'action.selected', color: 'text.secondary' }}>{ICONO_TIPO[c.tipo] ?? <FolderSpecialOutlinedIcon fontSize="small" />}</Box>
+              {semaforo && <Box title={`Semáforo: ${c.semaforo}`} sx={{ position: 'absolute', right: -1, bottom: -1, width: 12, height: 12, borderRadius: '50%', bgcolor: semaforo, border: '2px solid', borderColor: elegido ? 'text.primary' : 'background.paper' }} />}
             </Box>
             <Box sx={{ minWidth: 0, flex: 1 }}>
               <Typography variant="body2" sx={{ fontWeight: 600, lineHeight: 1.4, display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>
                 {sinGritos(sinPrefijo(c.titulo, c.tipo_etiqueta, c.clave)) || c.tipo_etiqueta}
               </Typography>
               {/* Dos líneas tenues con columnas FIJAS (2026-11-08, Edison: «alinear verticalmente y mostrar lo relevante»). */}
-              <Box sx={{ display: 'grid', gridTemplateColumns: '118px minmax(0, 1fr)', columnGap: 1, mt: 0.5, '& > *': { minWidth: 0 } }}>
+              <Box className="fila-detalle" sx={{ display: 'grid', gridTemplateColumns: '118px minmax(0, 1fr)', columnGap: 1, mt: 0.5, '& > *': { minWidth: 0 } }}>
                 <Typography variant="caption" color="text.secondary" noWrap sx={{ fontVariantNumeric: 'tabular-nums' }}>{c.clave ? `${CLAVE[c.tipo] ?? ''} ${c.clave}`.trim() : c.tipo_etiqueta}</Typography>
                 <Typography variant="caption" color="text.secondary" noWrap title={sinGritos(c.entidad, 'titulo')}>{[c.distrito, c.provincia].filter(Boolean).join(', ') || sinGritos(c.entidad, 'titulo')}</Typography>
-                <Typography variant="caption" noWrap sx={{ color: c.n_documentos ? 'text.secondary' : PALETA.avisoOscuro }}>
+                <Typography variant="caption" noWrap sx={{ color: c.n_documentos ? 'text.secondary' : PALETA.avisoOscuro, fontWeight: !c.n_documentos && elegido ? 600 : 400 }}>
                   {c.n_documentos ? `${c.n_documentos} documento${c.n_documentos === 1 ? '' : 's'}` : 'sin documentos'}
                 </Typography>
                 <Typography variant="caption" color="text.secondary" noWrap>
@@ -320,7 +324,7 @@ export default function Casos() {
         )
       })}
       {filas && visibles.length === 0 && !propuesta && (
-        <Vacio icono={<FolderSpecialOutlinedIcon />} titulo="Sin fichas con estos filtros" texto="Busque un CUI de siete dígitos, un proyecto de ley (123/2026) o un texto." />
+        <VacioFicha icono={<FolderSpecialOutlinedIcon />} titulo="Sin fichas con estos filtros" texto="Busque un CUI de siete dígitos, un proyecto de ley (123/2026) o un texto." />
       )}
     </Desplazable>
   )
@@ -328,7 +332,7 @@ export default function Casos() {
   const detalle = abierto ? (
     <FichaCaso key={abierto} id={abierto} soloLectura={soloLectura} alCambiar={() => void cargar()} alAvisar={avisar} alCerrar={ancha ? undefined : () => poner({ caso: '' })} />
   ) : (
-    <Vacio icono={<FolderSpecialOutlinedIcon />} titulo="Elija una ficha" texto="O busque un CUI, un proyecto de ley o un texto para abrir o crear una." />
+    <VacioFicha icono={<FolderSpecialOutlinedIcon />} titulo="Elija una ficha" texto="O busque un CUI, un proyecto de ley o un texto para abrir o crear una." sx={{ minHeight: '100%', justifyContent: 'center' }} />
   )
 
   // Lo que se hace con el cuadro de fichas (antes en el «⋮» de la barra genérica del anfitrión).
@@ -344,15 +348,23 @@ export default function Casos() {
   return (
     <Marco modulo="recibidos" fondo={PALETA.fondo} opciones={opcionesMesa('casos', (v) => setConsulta(new URLSearchParams(v ? { vista: v } : {})))}>
       {/* En la PC, la página ocupa justo la ventana: la lista y la ficha, cada una con su barra (2026-11-09). */}
-      <Box ref={altoVentana.ref} sx={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0, ...(ancha ? { height: altoVentana.alto, flex: 'none', overflow: 'hidden' } : {}) }}>
-        <Box sx={{ px: { xs: 1.5, sm: 2 }, py: 1.25, borderBottom: '1px solid', borderColor: 'divider', bgcolor: 'background.paper' }}>
-          <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
+      <Box ref={altoVentana.ref} sx={{ display: 'flex', flexDirection: 'column', gap: { xs: 1, md: 1.5 }, p: { xs: 1, sm: 1.5 }, flex: 1, minHeight: 0, ...(ancha ? { height: altoVentana.alto, flex: 'none', overflow: 'hidden' } : {}) }}>
+        {/* La franja de título (el mosaico, 2026-12-13): el nombre de la vista con cuántas fichas hay a la vista y, a la
+            derecha, lo que era la barra: el buscador, los filtros, actualizar y lo que se hace con el cuadro. */}
+        <FranjaTitulo titulo="Fichas de caso" sx={{ flexShrink: 0, py: { xs: 1.5, md: 1.5, lg: 1.75 }, gap: { xs: 1.25, md: 3 } }}
+          vacio={filas ? 'Sin fichas con estos filtros' : ' '}
+          contexto={filas ? [
+            { n: visibles.length, texto: tipo ? `fichas de ${rotuloTipo.titulo.toLowerCase()}` : 'fichas', uno: tipo ? `ficha de ${rotuloTipo.titulo.toLowerCase()}` : 'ficha' },
+            { n: visibles.filter((c) => !c.n_documentos).length, texto: 'sin documentos' },
+            { n: visibles.reduce((a, c) => a + (c.n_pendientes ?? 0), 0), texto: 'acciones pendientes', uno: 'acción pendiente' },
+          ] : []}>
             <TextField size="small" placeholder="CUI, proyecto de ley (123/2026) o texto" value={q} onChange={(e) => { setQ(e.target.value); setPropuesta(null) }}
               onKeyDown={(e) => { if (e.key === 'Enter') void buscarCodigo(q) }} inputProps={{ 'aria-label': 'Buscar una ficha' }}
-              InputProps={{ sx: { borderRadius: 999, bgcolor: 'background.paper', pl: 1.5 }, startAdornment: <InputAdornment position="start"><SearchIcon fontSize="small" /></InputAdornment> }} sx={{ flex: '1 1 240px', minWidth: 0 }}
+              InputProps={{ sx: { borderRadius: 999, bgcolor: 'background.paper', pl: 1.5 }, startAdornment: <InputAdornment position="start"><SearchIcon fontSize="small" /></InputAdornment> }}
+              sx={{ flex: { xs: '1 1 96px', md: '0 1 auto' }, width: { md: 280, lg: 340 }, minWidth: 0 }}
               helperText={codigoDe(q) ? `Enter: abrir la ficha del ${codigoDe(q)!.tipo === 'cui' ? 'CUI' : 'proyecto de ley'} ${codigoDe(q)!.valor}` : undefined} />
             <Button variant="outlined" color="inherit" startIcon={<TuneIcon fontSize="small" />} onClick={(e) => setAnclaFiltros(e.currentTarget)}
-              sx={{ flexShrink: 0, minWidth: 0, borderRadius: 999, borderColor: nFiltros ? PALETA.acento : 'divider', color: nFiltros ? PALETA.acento : 'text.secondary' }}>
+              sx={{ flexShrink: 0, minWidth: 0, minHeight: 40, borderRadius: 999, borderColor: nFiltros ? 'text.primary' : 'divider', color: nFiltros ? 'text.primary' : 'text.secondary' }}>
               <Box component="span" sx={{ display: { xs: 'none', sm: 'inline' } }}>Filtros</Box>{nFiltros ? ` · ${nFiltros}` : ''}
             </Button>
             {/* El panel común de filtros de Tiqsi: cada opción con cuántas fichas deja; se guarda como consulta. */}
@@ -362,8 +374,10 @@ export default function Casos() {
               <FiltrosFacetados facetas={facetas} registros={registrosDelTipo} seleccion={sel} alCambiar={ponerSel}
                 universo={universo} alCambiarUniverso={setUniverso} vista="casos" unidad="fichas" />
             </Popover>
-            <Tooltip title="Actualizar"><IconButton aria-label="Actualizar" onClick={() => void cargar()} sx={{ flexShrink: 0 }}><RefreshIcon fontSize="small" /></IconButton></Tooltip>
-            <Tooltip title="Copiar, descargar o consultar el MEF"><IconButton aria-label="Más acciones" onClick={(e) => setAnclaMas(e.currentTarget)} sx={{ flexShrink: 0 }}><MoreVertIcon fontSize="small" /></IconButton></Tooltip>
+            <BotonRedondo titulo="Actualizar" alPulsar={() => void cargar()} sx={{ color: 'text.secondary' }}><RefreshIcon /></BotonRedondo>
+            <Box component="span" ref={anclaDeMas} sx={{ display: 'inline-flex', flexShrink: 0 }}>
+              <BotonRedondo titulo="Copiar, descargar o consultar el MEF" alPulsar={() => setAnclaMas(anclaDeMas.current)} sx={{ color: 'text.secondary' }}><MoreVertIcon /></BotonRedondo>
+            </Box>
             <Menu open={Boolean(anclaMas)} anchorEl={anclaMas} onClose={() => setAnclaMas(null)} anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }} transformOrigin={{ vertical: 'top', horizontal: 'right' }}
               slotProps={{ paper: { sx: { borderRadius: 2.5, minWidth: 260 } } }}>
               {acciones.map((a) => (
@@ -373,16 +387,20 @@ export default function Casos() {
                 </MenuItem>
               ))}
             </Menu>
-          </Box>
-        </Box>
+        </FranjaTitulo>
         {ancha ? (
-          <Box sx={{ flex: 1, minHeight: 0, display: 'grid', gridTemplateRows: 'minmax(0, 1fr)', gridTemplateColumns: '420px minmax(0, 1fr)' }}>
-            <Box sx={{ display: 'flex', flexDirection: 'column', minHeight: 0, borderRight: '1px solid', borderColor: 'divider' }}>{lista}</Box>
-            <Desplazable sx={{ bgcolor: 'background.paper' }}>{detalle}</Desplazable>
+          <Box sx={{ flex: 1, minHeight: 0, display: 'grid', gap: 1.5, gridTemplateRows: 'minmax(0, 1fr)', gridTemplateColumns: listaRecogida ? `${ANCHO_RIEL}px minmax(0, 1fr)` : '420px minmax(0, 1fr)' }}>
+            {listaRecogida && <RielLista rotulo="Mostrar la lista de fichas" alPulsar={alternarLista} sx={{ alignSelf: 'stretch', pt: 1, position: 'static' }} />}
+            {/* El asa va FUERA de la ficha de la lista (que recorta a sus esquinas): asoma en el hueco entre las dos. */}
+            <Box sx={{ display: listaRecogida ? 'none' : 'flex', flexDirection: 'column', minHeight: 0, minWidth: 0 }}>
+              <AsaLista rotulo="Ocultar la lista de fichas" alPulsar={alternarLista} arriba={14} hueco={12} />
+              <Box sx={{ ...FICHA, overflow: 'hidden', flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>{lista}</Box>
+            </Box>
+            <Box sx={{ ...FICHA, overflow: 'hidden', minHeight: 0, display: 'flex', flexDirection: 'column' }}><Desplazable sx={{ flex: 1 }}>{detalle}</Desplazable></Box>
           </Box>
         ) : (
           <>
-            {lista}
+            <Box sx={{ ...FICHA, overflow: 'clip', display: 'flex', flexDirection: 'column', flex: '1 0 auto' }}>{lista}</Box>
             <Dialog fullScreen open={Boolean(abierto)} onClose={() => poner({ caso: '' })}>{detalle}</Dialog>
           </>
         )}

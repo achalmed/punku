@@ -106,7 +106,7 @@ export default function CasoCompleto({ entradaId, alAvisar }: {
         {(caso.casos.length > 0 || caso.semanas.length > 0) && (
           <Typography variant="caption" color="text.secondary" component="div">
             {caso.casos.map((c, i) => (
-              <span key={c.id}>{i > 0 && ' · '}<Link component="button" variant="caption" onClick={() => navegar(`/recibidos?vista=casos&caso=${c.id}`)}>{c.titulo}</Link></span>
+              <span key={c.id}>{i > 0 && ' · '}<Link component="button" variant="caption" data-ruta={`/recibidos?vista=casos&caso=${c.id}`} onClick={() => navegar(`/recibidos?vista=casos&caso=${c.id}`)}>{c.titulo}</Link></span>
             ))}
             {caso.semanas.map((s, i) => {
               const ruta = rutaDe(`sr:${s}`)

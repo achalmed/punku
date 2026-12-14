@@ -138,7 +138,7 @@ export default function CasosRecibido({ entradaId, soloLectura, alAvisar, alCamb
         <Typography variant="subtitle2" sx={{ mb: 0.5 }}>Fichas de caso</Typography>
         {datos.casos.length === 0 && <Typography variant="body2" color="text.secondary">Este documento aún no está en ninguna ficha de caso.</Typography>}
         {datos.casos.map((c) => (
-          <Box key={c.id} onClick={() => navegar(`/recibidos?vista=casos&caso=${c.id}`)}
+          <Box key={c.id} data-ruta={`/recibidos?vista=casos&caso=${c.id}`} onClick={() => navegar(`/recibidos?vista=casos&caso=${c.id}`)}
             sx={{ display: 'flex', alignItems: 'center', gap: 1, p: 1, mb: 0.75, border: '1px solid', borderColor: 'divider', borderRadius: 1.5, cursor: 'pointer', '&:hover': { bgcolor: 'action.hover' } }}>
             <FolderSpecialOutlinedIcon fontSize="small" sx={{ color: COLOR_SEMAFORO[c.semaforo ?? ''] ?? PALETA.guinda }} />
             <Box sx={{ minWidth: 0, flex: 1 }}>

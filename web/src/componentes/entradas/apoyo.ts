@@ -6,6 +6,7 @@
  * Las piezas del anfitrión (la tabla del pegado, las actuaciones, el autocompletado del directorio) se pintan con
  * `<Pieza>` donde se usan.
  */
+import { useEffect, useState } from 'react'
 import { servicio } from '@qillqa/tiqsi'
 import type { CambioAgenda } from './modelo'
 
@@ -14,6 +15,27 @@ import type { CambioAgenda } from './modelo'
 /** Hoy en AAAA-MM-DD con la hora de aquí (toISOString es la de Greenwich: de noche ya sería mañana). */
 export const hoyIso = (): string => {
   const d = new Date()
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
+
+/** Decir a la plataforma qué hay que ver en el módulo relacionado (2026-12-13): en la vista dividida, el panel que ya
+ *  está en ese módulo va a esa pantalla; con `abrir`, si ninguno lo está se abre al lado. */
+export function mostrarRelacionado(ruta: string | null, abrir = false): void {
+  if (ruta) window.dispatchEvent(new CustomEvent('qillqa:mostrar-relacionado', { detail: { ruta, abrir } }))
+}
+
+/** La ficha del remitente en el Directorio: la persona, o su entidad; `null` si el recibido no lo tiene vinculado. */
+export const rutaDelRemitente = (e: { remitente_persona_id?: number | null; remitente_institucion_id?: number | null }): string | null =>
+  e.remitente_persona_id ? `/directorio?contacto=${e.remitente_persona_id}`
+    : e.remitente_institucion_id ? `/directorio?pestana=instituciones&ver=${e.remitente_institucion_id}` : null
+
+/** Cuántos días es «nuevo» un recibido que nadie tomó (2026-12-13): pasados, sigue por atender, pero ya no es nuevo. */
+export const DIAS_NUEVA = 7
+
+/** El primer día de recepción que todavía cuenta como nuevo, en AAAA-MM-DD (hoy incluido). */
+export const desdeNuevas = (): string => {
+  const d = new Date()
+  d.setDate(d.getDate() - (DIAS_NUEVA - 1))
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 }
 
@@ -116,4 +138,20 @@ export const hayTareas = (): boolean => moduloActivo('tareas')
 /** Un documento propio por su número o asunto, para vincularlo como respuesta (del anfitrión). */
 export async function buscarDocumentos<T>(q: string): Promise<T[]> {
   return (await servicio<(q: string) => Promise<T[]>>('documentos.buscar_vinculo')?.(q)) ?? []
+}
+
+/** Hay un puntero fino (ratón o panel táctil) como puntero principal: solo entonces se arrastra en el tablero; con el dedo,
+ *  «⋮ Mover a…» (como el tablero de Tareas de Minka). Sigue los cambios (una tableta a la que se le conecta un ratón). */
+export function usePunteroFino(): boolean {
+  const consulta = '(pointer: fine)'
+  const leer = () => typeof window === 'undefined' || typeof window.matchMedia !== 'function' || window.matchMedia(consulta).matches
+  const [fino, setFino] = useState(leer)
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return
+    const m = window.matchMedia(consulta)
+    const alCambiar = () => setFino(m.matches)
+    m.addEventListener('change', alCambiar)
+    return () => m.removeEventListener('change', alCambiar)
+  }, [])
+  return fino
 }

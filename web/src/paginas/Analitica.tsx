@@ -25,17 +25,15 @@ import Typography from '@mui/material/Typography'
 import DownloadIcon from '@mui/icons-material/Download'
 import RefreshIcon from '@mui/icons-material/Refresh'
 import TuneIcon from '@mui/icons-material/Tune'
-import IconButton from '@mui/material/IconButton'
 import Popover from '@mui/material/Popover'
-import Tooltip from '@mui/material/Tooltip'
 import useMediaQuery from '@mui/material/useMediaQuery'
 import { useTheme } from '@mui/material/styles'
-import { Desplazable, GraficoBarras, Marco, MenuTabla, PALETA, api, descargarArchivo, useAltoHastaAbajo, TablaDesplazable } from '@qillqa/tiqsi'
+import { BotonRedondo, Desplazable, FICHA, FICHA_MENOR, FranjaTitulo, GraficoBarras, Marco, MenuTabla, PALETA, Tesela, api, descargarArchivo, useAltoHastaAbajo, TablaDesplazable } from '@qillqa/tiqsi'
 import { CATEGORIAS, PEDIDOS, VIAS, tipologia, type Tipologia } from '../componentes/entradas/modelo'
 import { Almacenamiento } from '../componentes/entradas/Almacenamiento'
 import { Caducidad } from '../componentes/entradas/Caducidad'
 import { rutaDe } from '../componentes/entradas/apoyo'
-import { Buscador, Cifra, Segmentado } from '../componentes/entradas/estilo'
+import { Buscador, Segmentado } from '../componentes/entradas/estilo'
 import { opcionesMesa, type VistaMesa } from './opciones'
 
 interface Barra { valor: string; etiqueta: string; total: number }
@@ -154,22 +152,28 @@ export default function Analitica({ vista }: { vista: 'analitica' | 'seguimiento
     abiertos: { estado: 'abiertas' }, vencidos: { vencidas: '1' }, respuestas_a_pedidos: { pedido: 'todos' }, con_cui: { identificador: 'cui' }, acciones_pendientes: { pendientes: '1' },
   }
   const filtroActivo = (f?: Record<string, string>) => Boolean(f) && Object.entries(f!).every(([k, v]) => consulta.get(k) === v)
+  const alternarFiltro = (f: Record<string, string>) => () => poner(filtroActivo(f) ? Object.fromEntries(Object.keys(f).map((x) => [x, ''])) : f)
+  const cifraDe = (k: string): number => { const v = datos?.indicadores[k]; return typeof v === 'number' ? v : 0 }
 
   const contenido = (
-      <Box sx={{ p: { xs: 1.5, sm: 2 }, display: 'flex', flexDirection: 'column', gap: 2, maxWidth: 1400, mx: 'auto', width: '100%' }}>
+      <Box sx={{ p: { xs: 1, sm: 1.5 }, display: 'flex', flexDirection: 'column', gap: { xs: 1.5, md: 2 }, maxWidth: 1400, mx: 'auto', width: '100%' }}>
         {error && <Alert severity="error">{error}</Alert>}
         {vista === 'analitica' && (
           <>
             {/* La barra (rediseño del 2026-11-08): el buscador y «Filtros» (un panel con todos), y debajo lo puesto, que se quita
                 de un toque. Excel y CSV, junto a la tabla de registros. */}
-            <Box sx={{ display: 'flex', gap: 1, alignItems: 'center' }}>
-              <Buscador valor={consulta.get('q') ?? ''} alCambiar={(v) => poner({ q: v })} placeholder="Buscar en asunto, remitente o texto" />
+            <FranjaTitulo titulo="Análisis y cuadros" vacio={datos ? 'Nada con estos filtros' : ' '}
+              contexto={datos ? [
+                { n: cifraDe('recibidos'), texto: 'documentos', uno: 'documento' },
+                { n: cifraDe('vencidos'), texto: 'vencidos', uno: 'vencido', alerta: true, alPulsar: alternarFiltro(FILTRO_DE.vencidos) },
+              ] : []}>
+              <Buscador valor={consulta.get('q') ?? ''} alCambiar={(v) => poner({ q: v })} placeholder="Buscar en asunto, remitente o texto" sx={{ flex: { xs: '1 1 150px', md: '0 1 auto' }, width: { md: 280, lg: 340 } }} />
               <Button variant="outlined" color="inherit" startIcon={<TuneIcon fontSize="small" />} onClick={(e) => setAnclaFiltros(e.currentTarget)}
-                sx={{ flexShrink: 0, borderRadius: 999, borderColor: activos ? PALETA.acento : 'divider', color: activos ? PALETA.acento : 'text.secondary' }}>
+                sx={{ flexShrink: 0, minHeight: 40, borderRadius: 999, borderColor: activos ? 'text.primary' : 'divider', color: activos ? 'text.primary' : 'text.secondary' }}>
                 Filtros{activos ? ` · ${activos}` : ''}
               </Button>
-              <Tooltip title="Actualizar"><IconButton onClick={() => void cargar()} aria-label="Actualizar" sx={{ flexShrink: 0 }}><RefreshIcon fontSize="small" /></IconButton></Tooltip>
-            </Box>
+              <BotonRedondo titulo="Actualizar" alPulsar={() => void cargar()} sx={{ color: 'text.secondary' }}><RefreshIcon /></BotonRedondo>
+            </FranjaTitulo>
             <Popover open={Boolean(anclaFiltros)} anchorEl={anclaFiltros} onClose={() => setAnclaFiltros(null)} anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }} transformOrigin={{ vertical: 'top', horizontal: 'right' }}
               slotProps={{ paper: { sx: { p: 2, width: 560, maxWidth: 'calc(100vw - 24px)', borderRadius: 3, display: 'flex', flexDirection: 'column', gap: 1.5 } } }}>
               <Box sx={{ display: 'flex', alignItems: 'center' }}>
@@ -195,24 +199,27 @@ export default function Analitica({ vista }: { vista: 'analitica' | 'seguimiento
             {!datos && <LinearProgress />}
             {datos && (
               <>
-                <Box sx={{ p: 1, borderRadius: 3, border: '1px solid', borderColor: 'divider', bgcolor: 'background.paper', display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(160px, 1fr))', gap: 0.25 }}>
-                  {INDICADORES.map(([k, t, tono]) => {
+                {/* Los indicadores, en teselas (el mosaico, 2026-12-13): «Documentos», el universo, en tinta; las que tienen
+                    filtro se tocan y lo ponen (otra vez, lo quitan); lo vencido y lo incompleto, con su número en color. */}
+                <Box role="group" aria-label="Indicadores" sx={{ display: 'grid', gap: { xs: 1, md: 1.5 }, gridTemplateColumns: { xs: 'repeat(2, minmax(0, 1fr))', sm: 'repeat(auto-fill, minmax(150px, 1fr))' } }}>
+                  {INDICADORES.map(([k, t, tono], i) => {
                     const v = datos.indicadores[k] as number | null
                     const f = FILTRO_DE[k]
-                    return <Cifra key={k} valor={v ?? '—'} etiqueta={t} color={tono === 'error' && v ? PALETA.error : tono === 'aviso' && v ? PALETA.avisoOscuro : undefined}
-                      activa={filtroActivo(f)} alPulsar={f ? () => poner(filtroActivo(f) ? Object.fromEntries(Object.keys(f).map((x) => [x, ''])) : f) : undefined}
-                      titulo={f ? (filtroActivo(f) ? 'Quitar este filtro' : 'Ver solo estos') : undefined} />
+                    return <Tesela key={k} etiqueta={t} n={v ?? undefined} valor="—" tinta={k === 'recibidos'} orden={i}
+                      alerta={tono === 'error' && Boolean(v)} activa={filtroActivo(f)} alPulsar={f ? alternarFiltro(f) : undefined}
+                      titulo={f ? (filtroActivo(f) ? 'Quitar este filtro' : 'Ver solo estos') : undefined}
+                      sx={{ minHeight: { xs: 64, md: 76 }, ...(tono === 'aviso' && v ? { '& > :nth-of-type(2)': { color: PALETA.avisoOscuro } } : {}) }} />
                   })}
                 </Box>
-                <Box sx={{ display: 'grid', gap: 2, gridTemplateColumns: { xs: '1fr', lg: 'minmax(0, 1fr) minmax(0, 1fr)' } }}>
-                  <Box sx={{ p: 2, borderRadius: 3, border: '1px solid', borderColor: 'divider', bgcolor: 'background.paper' }}>
+                <Box sx={{ display: 'grid', gap: { xs: 1.5, md: 2 }, gridTemplateColumns: { xs: 'minmax(0, 1fr)', lg: 'minmax(0, 1fr) minmax(0, 1fr)' } }}>
+                  <Box sx={{ ...FICHA, p: { xs: 1.5, sm: 2.5 } }}>
                     <TextField select size="small" label="Gráfico por" value={dimension} onChange={(e) => poner({ dimension: e.target.value })} sx={{ mb: 1, minWidth: 220 }}>
                       {Object.entries(dimensiones).map(([k, t]) => <MenuItem key={k} value={k}>{t}</MenuItem>)}
                     </TextField>
                     <GraficoBarras datos={datos.cuadro} titulo={`Documentos por ${(dimensiones[dimension] ?? dimension).toLowerCase()}`}
                       alElegir={(b) => { if (['tipo_documental', 'categoria', 'via', 'estado', 'pedido', 'provincia', 'distrito', 'departamento', 'caso_tipo'].includes(dimension) && b.valor) poner({ [dimension]: b.valor }) }} />
                   </Box>
-                  <Box sx={{ p: 2, borderRadius: 3, border: '1px solid', borderColor: 'divider', bgcolor: 'background.paper', overflowX: 'auto' }}>
+                  <Box sx={{ ...FICHA, p: { xs: 1.5, sm: 2.5 }, overflowX: 'auto' }}>
                     <Box sx={{ display: 'flex', gap: 1, mb: 1, flexWrap: 'wrap' }}>
                       <TextField select size="small" label="Filas" value={filasPor} onChange={(e) => poner({ filas_por: e.target.value })} sx={{ minWidth: 170 }}>
                         {Object.entries(dimensiones).map(([k, t]) => <MenuItem key={k} value={k}>{t}</MenuItem>)}
@@ -244,7 +251,7 @@ export default function Analitica({ vista }: { vista: 'analitica' | 'seguimiento
                     )}
                   </Box>
                 </Box>
-                <Box sx={{ p: 2, borderRadius: 3, border: '1px solid', borderColor: 'divider', bgcolor: 'background.paper' }}>
+                <Box sx={{ ...FICHA, p: { xs: 1.5, sm: 2.5 } }}>
                   <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1, flexWrap: 'wrap' }}>
                     <Typography sx={{ flex: 1, fontWeight: 600 }}>{registros?.total ?? 0} documentos{(registros?.total ?? 0) > 200 ? <Typography component="span" variant="caption" color="text.secondary"> · se ven 200; la descarga trae todos</Typography> : ''}</Typography>
                     <Button size="small" variant="outlined" startIcon={<DownloadIcon fontSize="small" />} onClick={() => descargar('/api/entradas/analitica/registros', 'xlsx', params)}>Excel</Button>
@@ -254,7 +261,7 @@ export default function Analitica({ vista }: { vista: 'analitica' | 'seguimiento
                       el asunto en una columna angosta y muy larga hacia abajo). Toda la tabla sigue en Excel y CSV. */}
                   <Box sx={{ display: { xs: 'block', sm: 'none' } }}>
                     {registros?.items.map((r) => (
-                      <Box key={r.id} component="button" onClick={() => navegar(`/recibidos?ver=${r.id}`)}
+                      <Box key={r.id} component="button" data-ruta={`/recibidos?ver=${r.id}`} onClick={() => navegar(`/recibidos?ver=${r.id}`)}
                         sx={{ all: 'unset', boxSizing: 'border-box', display: 'block', width: '100%', cursor: 'pointer', py: 1.25, borderBottom: '1px solid', borderColor: 'divider', '&:last-of-type': { borderBottom: 0 } }}>
                         <Box sx={{ display: 'flex', gap: 1, alignItems: 'baseline' }}>
                           <Typography sx={{ flex: 1, minWidth: 0, fontWeight: 600, fontSize: 14, overflowWrap: 'anywhere' }}>{r.entidad || 'Sin remitente'}</Typography>
@@ -275,7 +282,7 @@ export default function Analitica({ vista }: { vista: 'analitica' | 'seguimiento
                       <thead><tr><th>Recibido</th><th>Remitente</th><th>Asunto</th><th>Tipo</th><th>Estado</th><th>Lugar</th><th>CUI · casos</th></tr></thead>
                       <tbody>
                         {registros?.items.map((r) => (
-                          <tr key={r.id} style={{ cursor: 'pointer' }} onClick={() => navegar(`/recibidos?ver=${r.id}`)}>
+                          <tr key={r.id} style={{ cursor: 'pointer' }} data-ruta={`/recibidos?ver=${r.id}`} onClick={() => navegar(`/recibidos?ver=${r.id}`)}>
                             <td style={{ whiteSpace: 'nowrap' }}>{r.fecha_recepcion}<br /><span style={{ opacity: 0.6 }}>{r.registro}</span></td>
                             <td>{r.entidad}</td>
                             <td>{r.asunto || r.documento}</td>
@@ -299,28 +306,36 @@ export default function Analitica({ vista }: { vista: 'analitica' | 'seguimiento
         )}
         {vista === 'seguimiento' && (
           <>
+            <FranjaTitulo titulo="Seguimiento de enviados" vacio={enviados ? 'Ningún oficio enviado espera respuesta' : ' '}
+              contexto={enviados ? [
+                { n: Object.values(enviados.situaciones).reduce((a, b) => a + b.total, 0), texto: 'oficios enviados', uno: 'oficio enviado' },
+                // Las situaciones, con su cuenta, ya están en el selector de abajo: aquí solo lo que urge y a cuántas entidades se espera.
+                { n: enviados.situaciones.vencido?.total ?? 0, texto: 'vencidos sin respuesta', uno: 'vencido sin respuesta', alerta: true, alPulsar: () => poner({ situacion: situacion === 'vencido' ? '' : 'vencido' }) },
+                { n: enviados.entidades_pendientes.length, texto: 'entidades por responder', uno: 'entidad por responder' },
+              ] : []}>
+              <Buscador valor={consulta.get('entidad') ?? ''} alCambiar={(v) => poner({ entidad: v })} placeholder="Entidad" sx={{ flex: { xs: '1 1 150px', md: '0 1 auto' }, width: { md: 260, lg: 320 } }} />
+              <BotonRedondo titulo="Descargar en Excel" alPulsar={() => descargar('/api/entradas/analitica/seguimiento', 'xlsx', new URLSearchParams(situacion ? { situacion } : {}))} sx={{ color: 'text.secondary' }}><DownloadIcon /></BotonRedondo>
+              <BotonRedondo titulo="Actualizar" alPulsar={() => void cargar()} sx={{ color: 'text.secondary' }}><RefreshIcon /></BotonRedondo>
+            </FranjaTitulo>
             <Box sx={{ display: 'flex', gap: 1, alignItems: 'center', flexWrap: 'wrap' }}>
               <Box sx={{ overflowX: 'auto', maxWidth: '100%', scrollbarWidth: 'none' }}>
                 <Segmentado etiqueta="Situación" valor={situacion} alElegir={(v) => poner({ situacion: v })}
                   opciones={[{ v: '', t: `Todos · ${Object.values(enviados?.situaciones ?? {}).reduce((a, b) => a + b.total, 0)}` },
                     ...Object.entries(enviados?.situaciones ?? {}).map(([k, v]) => ({ v: k, t: `${v.etiqueta} · ${v.total}` }))]} />
               </Box>
-              <Buscador valor={consulta.get('entidad') ?? ''} alCambiar={(v) => poner({ entidad: v })} placeholder="Entidad" sx={{ flex: '1 1 200px' }} />
-              <Tooltip title="Descargar en Excel"><IconButton aria-label="Descargar en Excel" onClick={() => descargar('/api/entradas/analitica/seguimiento', 'xlsx', new URLSearchParams(situacion ? { situacion } : {}))}><DownloadIcon fontSize="small" /></IconButton></Tooltip>
-              <Tooltip title="Actualizar"><IconButton aria-label="Actualizar" onClick={() => void cargar()}><RefreshIcon fontSize="small" /></IconButton></Tooltip>
             </Box>
             <Typography variant="body2" color="text.secondary" title="La ruta dentro de cada entidad (recepción, derivación, oficina, funcionario) se registra en «Seguimiento» del documento, con su fuente; aquí no se supone nada.">
               Los oficios enviados que esperan respuesta y lo que ya llegó a la Mesa de Partes.
             </Typography>
             {!enviados && <LinearProgress />}
             {enviados && enviados.entidades_pendientes.length > 0 && (
-              <Box sx={{ p: 2, borderRadius: 3, border: '1px solid', borderColor: 'divider', bgcolor: 'background.paper' }}>
+              <Box sx={{ ...FICHA, p: { xs: 1.5, sm: 2.5 } }}>
                 <GraficoBarras titulo="Entidades con más respuestas pendientes" datos={enviados.entidades_pendientes.map((e) => ({ valor: e.entidad, etiqueta: e.entidad, total: e.total }))}
                   alElegir={(b) => poner({ entidad: b.valor })} />
               </Box>
             )}
             {enviados && (
-              <TablaDesplazable soloHorizontal etiqueta="Enviados y respuestas" sx={{ p: 2, borderRadius: 3, border: '1px solid', borderColor: 'divider', bgcolor: 'background.paper' }}>
+              <TablaDesplazable soloHorizontal etiqueta="Enviados y respuestas" sx={{ ...FICHA, p: { xs: 1.5, sm: 2.5 } }}>
                 <Box sx={{ display: 'flex', justifyContent: 'flex-end' }}>
                   <MenuTabla alAvisar={(x, err) => setError(err ? x : '')} tabla={() => ({
                     nombre: 'seguimiento-enviados', titulo: 'Documentos enviados que esperan respuesta', nota: situacion ? `Situación: ${situacion}` : 'Todas las situaciones',
@@ -333,7 +348,7 @@ export default function Analitica({ vista }: { vista: 'analitica' | 'seguimiento
                   {enviados.items.map((d) => {
                     const tono = d.situacion === 'vencido' ? PALETA.error : d.situacion === 'por_vencer' ? PALETA.avisoOscuro : undefined
                     return (
-                      <Box key={d.id} sx={{ p: 1.5, borderRadius: 2.5, border: '1px solid', borderColor: 'divider' }}>
+                      <Box key={d.id} sx={{ ...FICHA_MENOR, p: 1.5 }}>
                         <Box sx={{ display: 'flex', gap: 1, alignItems: 'baseline' }}>
                           <Typography component="button" onClick={() => { const r = rutaDe(`doc:${d.id}`); if (r) navegar(r) }}
                             sx={{ all: 'unset', cursor: 'pointer', flex: 1, minWidth: 0, fontWeight: 600, fontSize: 14, overflowWrap: 'anywhere' }}>{d.numero}</Typography>
@@ -344,7 +359,7 @@ export default function Analitica({ vista }: { vista: 'analitica' | 'seguimiento
                           {[d.entidad, d.vence ? `vence ${d.vence}` : '', d.dias_para_vencer !== null && d.situacion !== 'respondido' ? (d.dias_para_vencer < 0 ? `hace ${-d.dias_para_vencer} días` : `en ${d.dias_para_vencer} días`) : ''].filter(Boolean).join(' · ')}
                         </Typography>
                         {d.n_respuestas > 0 && d.respuestas.map((r) => (
-                          <Button key={r.entrada_id} size="small" sx={{ mt: 0.5, px: 0, minWidth: 0, textAlign: 'left' }} onClick={() => navegar(`/recibidos?ver=${r.entrada_id}`)}>Respuesta: {r.fecha} · {r.documento || 'sin número'}</Button>
+                          <Button key={r.entrada_id} size="small" sx={{ mt: 0.5, px: 0, minWidth: 0, textAlign: 'left' }} data-ruta={`/recibidos?ver=${r.entrada_id}`} onClick={() => navegar(`/recibidos?ver=${r.entrada_id}`)}>Respuesta: {r.fecha} · {r.documento || 'sin número'}</Button>
                         ))}
                       </Box>
                     )
@@ -360,7 +375,7 @@ export default function Analitica({ vista }: { vista: 'analitica' | 'seguimiento
                         <td style={{ color: d.situacion === 'vencido' ? PALETA.error : d.situacion === 'por_vencer' ? PALETA.avisoOscuro : undefined, fontWeight: 600 }}>{d.situacion_etiqueta}</td>
                         <td style={{ whiteSpace: 'nowrap' }}>{d.vence}{d.dias_para_vencer !== null && d.situacion !== 'respondido' ? <><br /><span style={{ opacity: 0.7 }}>{d.dias_para_vencer < 0 ? `hace ${-d.dias_para_vencer} días` : `en ${d.dias_para_vencer} días`}</span></> : null}</td>
                         <td>{d.n_respuestas ? d.respuestas.map((r) => (
-                          <Button key={r.entrada_id} size="small" sx={{ p: 0, minWidth: 0, display: 'block', textAlign: 'left' }} onClick={() => navegar(`/recibidos?ver=${r.entrada_id}`)}>{r.fecha} · {r.documento || 'respuesta'}</Button>
+                          <Button key={r.entrada_id} size="small" sx={{ p: 0, minWidth: 0, minHeight: 24, display: 'block', textAlign: 'left' }} data-ruta={`/recibidos?ver=${r.entrada_id}`} onClick={() => navegar(`/recibidos?ver=${r.entrada_id}`)}>{r.fecha} · {r.documento || 'respuesta'}</Button>
                         )) : <span style={{ opacity: 0.6 }}>sin respuesta</span>}{d.ultima_respuesta_tipo ? <><br /><span style={{ opacity: 0.7 }}>{d.ultima_respuesta_tipo}</span></> : null}</td>
                       </tr>
                     ))}

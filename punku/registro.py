@@ -111,6 +111,37 @@ def codigos_repetidos(documentos: list[str]) -> list[str]:
     return repetidos
 
 
+# LA RESPUESTA QUE CONCEDE UNA REUNIÓN (2026-12-11, Edison, por el oficio de una UGEL que concedía la reunión que el
+# despacho pidió y salió como «solicitud de reunión, por confirmar»: «no es solicitud, es reunión confirmada a nuestro
+# documento»). El recibido que CONTESTA un oficio nuestro y trae una actividad no pide nada: contesta. A la Agenda le va
+# dicho a qué documento nuestro responde (`responde_a`, con el vínculo seguro) y si lo concede (`confirma`), para que
+# reconozca la actividad que ese oficio dejó por confirmar y la confirme, en vez de proponer otra.
+RESPUESTAS_QUE_CONCEDEN = ("autoriza", "confirma")
+# Sin tipo de respuesta (o con uno que no dice ni sí ni no), concede si nuestro documento pedía la reunión.
+RESPUESTAS_NEUTRAS = ("", "informa", "atiende", "otro")
+_PEDIA_REUNION = re.compile(
+    r"\b(?:solicit\w*|pid\w*|pedimos|requier\w*)\b[^.;]{0,80}"
+    r"\b(?:reunion|audiencia|cita de trabajo|entrevista|mesa de trabajo|mesa tecnica|visita)\b")
+
+
+def actividad_de_respuesta(agenda: dict, val: dict, doc: dict | None) -> dict:
+    """El bloque `agenda` del recibido tal como va a la Agenda («agenda.v1».cambio_propuesto): si contesta con seguridad un
+    documento nuestro (`doc`: {id, numero, asunto}), con `responde_a` («doc:N»), `documento` (el recibido, para la nota) y
+    `confirma` cuando la respuesta concede lo pedido (autoriza o confirma; o no dice su tipo y nuestro documento pedía
+    la reunión). Lo que niega, deriva, pide más plazo o solo acusa recibo no confirma nada. Sin `doc`, el bloque igual.
+    Pura."""
+    act = dict(agenda or {})
+    if not act or not (doc or {}).get("id"):
+        return act
+    act["responde_a"] = f"doc:{int(doc['id'])}"
+    if val.get("documento") and not act.get("documento"):
+        act["documento"] = " ".join(str(val["documento"]).split())[:200]
+    tipo = svc.normalizar(str(val.get("respuesta_tipo") or "")).replace(" ", "_")
+    pedia = bool(_PEDIA_REUNION.search(svc.normalizar(str(doc.get("asunto") or ""))))
+    act["confirma"] = tipo in RESPUESTAS_QUE_CONCEDEN or (tipo in RESPUESTAS_NEUTRAS and pedia)
+    return act
+
+
 def delegacion(extra: dict, remitente: str, cargo: str = "") -> str:
     """«Respondió Ana Quispe, Decana de la Facultad…, a lo que dirigimos al Rector de la Universidad…» si la respuesta es por
     delegación (lo dice el prompt o lo dirigido no es quien firma); '' si no hay nada que decir (puro)."""

@@ -126,7 +126,7 @@ export default function PegadoDirecto({ texto, estado, alCambiar, alAplicar, var
   // Ya aplicado (2026-11-15, Edison: «ya copié el prompt y pegué el resultado: “Copiar el prompt” ya no sería necesario» y
   // «antes había un botón Leer»): una línea con lo aplicado, «Volver a leer» y «Ver lo pegado»; «Copiar el prompt», discreto.
   const enLinea = estado.fase === 'aplicado' && !verTexto
-  const discreto = { minWidth: 0, px: 0.75, color: 'text.secondary', fontWeight: 500, fontSize: 12.5 }
+  const discreto = { minWidth: 0, px: 0.75, color: 'text.secondary', fontWeight: 500, fontSize: 13 }
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.75, p: 1.25, borderRadius: 2, border: '1px solid', borderColor: 'divider' }}>
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, flexWrap: 'wrap' }}>

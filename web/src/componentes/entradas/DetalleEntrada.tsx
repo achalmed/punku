@@ -35,6 +35,8 @@ import ArchiveOutlinedIcon from '@mui/icons-material/ArchiveOutlined'
 import UnarchiveOutlinedIcon from '@mui/icons-material/UnarchiveOutlined'
 import DownloadIcon from '@mui/icons-material/Download'
 import LinkOffIcon from '@mui/icons-material/LinkOff'
+import ExpandLessIcon from '@mui/icons-material/ExpandLess'
+import ExpandMoreIcon from '@mui/icons-material/ExpandMore'
 import CloseIcon from '@mui/icons-material/Close'
 import ContentCopyIcon from '@mui/icons-material/ContentCopy'
 import MoreTimeOutlinedIcon from '@mui/icons-material/MoreTimeOutlined'
@@ -48,7 +50,8 @@ import DialogActions from '@mui/material/DialogActions'
 import DialogContent from '@mui/material/DialogContent'
 import DialogTitle from '@mui/material/DialogTitle'
 import { Desplazable, ErrorApi, MapaLocal, PALETA, Pieza, api, descargarArchivo, descargarBlob, hay, subirArchivo } from '@qillqa/tiqsi'
-import { buscarDocumentos, hayAgenda, hayDocumentos, hayTareas, hoyIso, origenDePegado, proponerEvento, registrarPegado, rutaDe, type MiembroEquipo, type PegadoAplicado } from './apoyo'
+import NotasAdhesivas from '@qillqa/tiqsi/adhesivas'
+import { buscarDocumentos, hayAgenda, hayDocumentos, hayTareas, hoyIso, mostrarRelacionado, rutaDelRemitente, origenDePegado, proponerEvento, registrarPegado, rutaDe, type MiembroEquipo, type PegadoAplicado } from './apoyo'
 import { hayActuaciones } from './piezas'
 import SeguimientoRecibido from './SeguimientoRecibido'
 import PegadoDirecto, { type EstadoPegado } from './PegadoDirecto'
@@ -67,7 +70,8 @@ import AnalisisRecibido from './AnalisisRecibido'
 import { GestionArchivos, VisorArchivos } from './ArchivosRecibido'
 import { BotonEtiquetas, MenuEtiquetasRecibido } from './EtiquetasRecibido'
 import { ROLES_VINCULO, datosDe, estadoDe, fechaCorta, type RolVinculo, type DatosFicha, type EventoPropuesto, type FichaCompleta, type PropuestasEntrada } from './modelo'
-import { textoLimite } from './plazo'
+import { lecturaPlazo } from './plazo'
+import { BarraPlazo, colorTramo } from './Plazo'
 import { deLaAgenda, deLasTareas, type Indicativo } from './marcas'
 import { copiarTexto } from '../mesa/modelo'
 import { Segmentado } from './estilo'
@@ -160,6 +164,12 @@ export default function DetalleEntrada({
   const [reenviar, setReenviar] = useState(false)
   const [versionTelegram, setVersionTelegram] = useState(0)
   const [compartir, setCompartir] = useState(false)
+  // La cabecera recogida a una línea; se recuerda en el aparato (vale para todos los recibidos).
+  const [recogida, setRecogida] = useState(() => { try { return localStorage.getItem('punku_ficha_cabecera') === 'recogida' } catch { return false } })
+  const alternarRecogida = () => setRecogida((v) => {
+    try { localStorage.setItem('punku_ficha_cabecera', v ? 'abierta' : 'recogida') } catch { /* sin almacenamiento */ }
+    return !v
+  })
   const [pestana, setPestana] = useState<'mesa' | 'recepcion' | 'ficha' | 'pdf' | 'vinculos' | 'seguimiento' | 'proyecto' | 'casos' | 'analisis' | 'caso'>('ficha')
   // Sube cuando cambian los archivos del recibido (2026-10-31): el visor los pide otra vez.
   const [versionArchivos, setVersionArchivos] = useState(0)
@@ -490,12 +500,30 @@ export default function DetalleEntrada({
   const copiarNumero = (rotulo: string, valor: string) =>
     copiarTexto(valor).then((ok) => alAvisar(ok ? 'info' : 'error', ok ? `${rotulo} copiado.` : 'No se pudo copiar.'))
 
+  // El remitente se ve en el Directorio (2026-12-13): al abrir un recibido, el panel de la vista dividida que esté en el
+  // Directorio va a su ficha.
+  // Y lo demás que ya tiene: el documento con que se responde (o el oficio de la casa que este recibido contesta), su actividad en la Agenda y su tarea, cada uno en el
+  // panel de su módulo (si está en su lista: a nadie se le saca de un trabajo abierto).
+  const relacionadas = ficha ? [
+    rutaDelRemitente(ficha),
+    ficha.respuesta ? `/documentos/${ficha.respuesta.id}` : ficha.responde_a ? `/documentos/${ficha.responde_a.id}` : null,
+    ficha.vinculado?.agenda?.id ? `/agenda?abrir=${ficha.vinculado.agenda.id}` : null,
+    ficha.vinculado?.tareas?.id ? `/tareas?abrir=${ficha.vinculado.tareas.id}` : null,
+  ].filter(Boolean).join('\n') : ''
+  useEffect(() => {
+    if (!relacionadas) return
+    const t = window.setTimeout(() => relacionadas.split('\n').forEach((r) => mostrarRelacionado(r)), 600)
+    return () => window.clearTimeout(t)
+  }, [relacionadas])
+
   if (cargando && !ficha) return <LinearProgress />
   if (!ficha || !datos) return null
   const est = estadoDe(ficha.estado)
   const hoy = hoyIso()
   const abierta = ficha.estado === 'nueva' || ficha.estado === 'en_atencion'
   const requiere = ficha.requiere_atencion !== false
+  // El plazo de un vistazo, con la misma lectura de la lista y del tablero (`plazo.ts`).
+  const plazo = abierta && requiere && !ficha.evento_pasado ? lecturaPlazo(ficha, hoy) : null
   // Lo que ya tiene en la Agenda y en Tareas, para pintarlo en sus dos iconos (`marcas.ts`, puro).
   const enAgenda = deLaAgenda(ficha)
   const enTareas = deLasTareas(ficha)
@@ -507,28 +535,37 @@ export default function DetalleEntrada({
     <Box sx={{ mb: 2 }}>
       <Box sx={{ display: 'flex', gap: 0.75, flexWrap: 'wrap', alignItems: 'center', mb: 0.75 }}>
         <Chip size="small" label={ficha.evento_pasado ? 'Cerrado: el evento pasó' : est.t} sx={{ height: 22, bgcolor: `${est.color}1A`, color: est.color, fontWeight: 600 }} />
-        {(ficha.plazo_limite || ficha.plazo) && abierta && requiere && (
-          <Chip size="small" variant="outlined" label={`${textoLimite(ficha, hoy)} (${fechaCorta(ficha.plazo_limite || ficha.plazo)})`}
-            sx={{ height: 22, ...(ficha.vencida ? { color: PALETA.error, borderColor: PALETA.error } : ficha.por_vencer ? { color: PALETA.avisoOscuro, borderColor: PALETA.avisoBorde } : {}) }} />
+        {plazo && (
+          <Chip size="small" variant="outlined" label={`${plazo.texto} (${fechaCorta(plazo.fecha)})`}
+            sx={{ height: 22, ...(plazo.tramo === 'vencido' ? { color: PALETA.error, borderColor: PALETA.error } : plazo.tramo === 'pronto' ? { color: PALETA.avisoOscuro, borderColor: PALETA.avisoBorde } : {}) }} />
         )}
         {ficha.mesa && (
           <Tooltip title="Copiar el número de expediente de la mesa virtual">
             <Chip size="small" variant="outlined" label={`Expediente ${ficha.mesa.expediente}`} onClick={() => void copiarNumero('Expediente', ficha.mesa!.expediente)}
-              sx={{ height: 22, borderColor: PALETA.guinda, color: PALETA.guinda }} />
+              sx={{ height: 24, borderColor: PALETA.guinda, color: PALETA.guinda }} />
           </Tooltip>
         )}
         {!ficha.mesa && ficha.registro && (
           <Tooltip title="Copiar el número de registro">
-            <Chip size="small" variant="outlined" label={ficha.registro} onClick={() => void copiarNumero('Registro', ficha.registro!)} sx={{ height: 22 }} />
+            <Chip size="small" variant="outlined" label={ficha.registro} onClick={() => void copiarNumero('Registro', ficha.registro!)} sx={{ height: 24 }} />
           </Tooltip>
         )}
         {ficha.std_numero && (
           <Tooltip title="Copiar el número del STD">
-            <Chip size="small" variant="outlined" label={`STD ${ficha.std_numero}`} onClick={() => void copiarNumero('N.º STD', ficha.std_numero!)} sx={{ height: 22 }} />
+            <Chip size="small" variant="outlined" label={`STD ${ficha.std_numero}`} onClick={() => void copiarNumero('N.º STD', ficha.std_numero!)} sx={{ height: 24 }} />
           </Tooltip>
         )}
         {ficha.campana && <Chip size="small" variant="outlined" label={ficha.campana} sx={{ height: 22 }} />}
       </Box>
+      {/* Cuánto del plazo se fue (2026-12-13): una barra fina de la recepción a la fecha que cuenta, con sus días. */}
+      {plazo && plazo.consumido !== null && (
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1, maxWidth: 360 }}>
+          <BarraPlazo lectura={plazo} sx={{ flex: 1, minWidth: 80 }} />
+          <Typography sx={{ fontSize: 12, color: colorTramo(plazo.tramo), whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>
+            {plazo.dias_total !== null ? `${plazo.dias_pasados} de ${plazo.dias_total} días` : 'plazo cumplido'}
+          </Typography>
+        </Box>
+      )}
       {/* Las tres preguntas de la recepción en una rejilla (2026-11-13, Edison a 375 px: los Sí | No empezaban en distinta
           x): la etiqueta a la izquierda y el selector en su columna, alineados; en el celular, el selector a la derecha y el
           tema del chat con su etiqueta arriba y a todo el ancho, para leerlo completo. */}
@@ -622,12 +659,15 @@ export default function DetalleEntrada({
           «Respuestas y relaciones». */}
       {/* `flexShrink: 0` (2026-11-15, Edison: «Más plazo» se montaba encima de «Versiones del PDF»): en la columna flex la cabecera
           no se encoge bajo su contenido. */}
-      <Box sx={{ px: { xs: 2, sm: 2.5 }, pt: { xs: 1.75, sm: 2.25 }, pb: 1.5, borderBottom: '1px solid', borderColor: 'divider', flexShrink: 0 }}>
+      {/* La cabecera se RECOGE a una línea (2026-12-13, Edison, con la ficha en un panel de la vista dividida: «abajo no me
+          queda mucho espacio para revisar»): queda el asunto en un renglón con la flecha y cerrar; las acciones, el aviso de
+          Telegram y las versiones siguen montados (ocultos), y vuelven con la misma flecha. Se recuerda en el aparato. */}
+      <Box sx={{ px: { xs: 2, sm: 2.5 }, pt: recogida ? 0.75 : { xs: 1.75, sm: 2.25 }, pb: recogida ? 0.75 : 1.5, borderBottom: '1px solid', borderColor: 'divider', flexShrink: 0 }}>
         {/* En el celular los iconos (etiquetas, cerrar) flotan arriba a la derecha y el asunto fluye debajo de ellos a todo
             el ancho (2026-11-13, Edison: el título quedaba en una columna angosta con un hueco vacío a la derecha); desde la
             tableta, título e iconos van lado a lado, como siempre. */}
-        <Box sx={{ display: { xs: 'flow-root', sm: 'flex' }, alignItems: 'flex-start', gap: 1 }}>
-          <Box sx={{ float: 'right', order: { sm: 2 }, display: 'flex', alignItems: 'center', gap: { xs: 0.5, sm: 1 }, ml: { xs: 1, sm: 0 }, mb: { xs: 0.25, sm: 0 }, mt: { xs: -0.5, sm: 0 } }}>
+        <Box sx={{ display: recogida ? 'flex' : { xs: 'flow-root', sm: 'flex' }, alignItems: recogida ? 'center' : 'flex-start', gap: 1 }}>
+          <Box sx={{ float: 'right', flexShrink: 0, order: recogida ? 2 : { sm: 2 }, display: 'flex', alignItems: 'center', gap: { xs: 0.5, sm: 1 }, ml: { xs: 1, sm: 0 }, mb: { xs: 0.25, sm: 0 }, mt: { xs: -0.5, sm: 0 } }}>
             {!soloLectura && <BotonEtiquetas cuantas={(ficha.etiquetas ?? []).length} alPulsar={(ev) => setAnclaEtiquetas(ev.currentTarget)} />}
             <MenuEtiquetasRecibido ancla={anclaEtiquetas} documentoId={ficha.id} ids={ficha.etiquetas ?? []} autos={ficha.etiquetas_auto ?? []}
               alCerrar={() => setAnclaEtiquetas(null)}
@@ -635,14 +675,23 @@ export default function DetalleEntrada({
                 setFicha((f) => (f ? { ...f, etiquetas: ids, etiquetas_auto: autos ?? (f.etiquetas_auto ?? []).map((a) => ({ ...a, apagada: apagadas.includes(a.clave) })) } : f))
                 alCambiar()
               }} />
+            <Tooltip title={recogida ? 'Mostrar las acciones' : 'Recoger la cabecera: más espacio para la ficha'}>
+              <IconButton onClick={alternarRecogida} aria-label={recogida ? 'Mostrar las acciones' : 'Recoger la cabecera'} aria-expanded={!recogida} size="small"
+                sx={{ '@media (pointer: coarse)': { width: 40, height: 40 } }}>
+                {recogida ? <ExpandMoreIcon /> : <ExpandLessIcon />}
+              </IconButton>
+            </Tooltip>
             {alCerrar && (
               <IconButton onClick={alCerrar} aria-label="Cerrar el detalle" size="small" sx={{ '@media (pointer: coarse)': { width: 40, height: 40 } }}>
                 <CloseIcon />
               </IconButton>
             )}
           </Box>
-          <Box sx={{ minWidth: 0, flex: 1, order: { sm: 1 } }}>
-            <Typography component="h2" sx={{ fontWeight: 700, fontSize: { xs: 16, sm: 20 }, lineHeight: 1.3, letterSpacing: '-0.01em', wordBreak: 'break-word' }}>
+          <Box sx={{ minWidth: 0, flex: 1, order: recogida ? 1 : { sm: 1 } }}>
+            <Typography component="h2" title={recogida ? ficha.asunto || ficha.documento || undefined : undefined}
+              sx={recogida
+                ? { fontWeight: 700, fontSize: 14, lineHeight: 1.3, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }
+                : { fontWeight: 700, fontSize: { xs: 16, sm: 20 }, lineHeight: 1.3, letterSpacing: '-0.01em', wordBreak: 'break-word' }}>
               {/* El nombre del archivo nunca hace de asunto (2026-11-10, REC-2026-00110 «Scan20261110123940»). */}
               {ficha.asunto || ficha.documento || <Box component="span" sx={{ color: 'text.secondary', fontWeight: 600 }}>Sin asunto, por completar</Box>}
             </Typography>
@@ -650,6 +699,7 @@ export default function DetalleEntrada({
                 ven en la lista y se ponen con el botón «Etiquetas». */}
           </Box>
         </Box>
+        <Box sx={{ display: recogida ? 'none' : 'block' }}>
         {/* 2026-10-06: quitado el aviso «Sin respuesta: el plazo venció…»: lo dice el chip rojo del plazo. */}
         {ficha.respuesta && (
           <Alert severity={ficha.estado === 'respondida' ? 'success' : 'info'} variant="outlined" sx={{ mt: 1, py: 0 }}
@@ -684,7 +734,7 @@ export default function DetalleEntrada({
           <Typography key={a.documento_id} variant="body2" color="text.secondary" sx={{ mt: 0.75, display: 'flex', gap: 0.75, alignItems: 'center', flexWrap: 'wrap' }}>
             Plazo ampliado {a.dias} días hábiles, del {fechaCorta(a.antes)} al {fechaCorta(a.plazo)}.
             {rutaDe(`doc:${a.documento_id}`) && (
-              <Button size="small" sx={{ minWidth: 0, p: 0, textTransform: 'none' }} onClick={() => navegar(rutaDe(`doc:${a.documento_id}`)!)}>Abrir el oficio</Button>
+              <Button size="small" sx={{ minWidth: 0, p: 0, minHeight: 24, textTransform: 'none' }} onClick={() => navegar(rutaDe(`doc:${a.documento_id}`)!)}>Abrir el oficio</Button>
             )}
           </Typography>
         ))}
@@ -734,6 +784,9 @@ export default function DetalleEntrada({
                 </IconoConEstado>
               </>
             )}
+            {/* Las notas adhesivas del recibido (2026-12-13): apuntes de cada quien o compartidos, sin tocar el registro. Las
+                guarda el anfitrión; sin él (la Mesa sola), no aparece. */}
+            <NotasAdhesivas entidad={`entrada:${id}`} variante="icono" rotulo={ficha.registro || ficha.mesa?.expediente || `recibido ${id}`} />
             {/* OCR, sello de recepción, comprimir o foliar lo recibido (Raphi R6): sin Raphi montada, no aparece. El
                 resultado se guarda COMO VERSIÓN junto al original, que no se toca (decisión de Edison, 2026-10-27). */}
             {ficha.tiene_pdf && (
@@ -788,6 +841,7 @@ export default function DetalleEntrada({
             ))}
           </Box>
         )}
+        </Box>
       </Box>
 
       <Tabs value={pestana} onChange={(_, v) => setPestana(v)} variant="scrollable" allowScrollButtonsMobile sx={{ px: 1, minHeight: 40, borderBottom: '1px solid', borderColor: 'divider', '& .MuiTab-root': { minHeight: 40, textTransform: 'none' } }}>

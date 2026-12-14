@@ -2186,7 +2186,12 @@ async def _leer_recibido(datos: Resumen, sesion: AsyncSession, texto_doc: str | 
         # existe, sea una agenda que se repite»): Tareas y Agenda dice si es una actividad que ya está (la ocurrencia de
         # esa fecha, si se repite), qué le cambia o si hay que elegir entre dos; se aplica al registrar.
         if agenda is not None and "cambio_propuesto" in dir(agenda):
-            _con_cambio_de_agenda(propuestas, await agenda.cambio_propuesto(val["agenda"]))
+            # Si contesta con seguridad un oficio nuestro, la Agenda lo sabe (2026-12-11, registro.actividad_de_respuesta):
+            # la reunión que ese oficio pidió es la que se confirma, no otra nueva por confirmar.
+            from punku import registro as reg_agenda
+
+            nuestro = prop["doc"] if prop and prop["segura"] else None
+            _con_cambio_de_agenda(propuestas, await agenda.cambio_propuesto(reg_agenda.actividad_de_respuesta(val["agenda"], val, nuestro)))
     r = respuesta_lectura(le, datos.actual, dudosos=dudosos)
     if avisos_envio:
         r["lectura"]["avisos"] = [*r["lectura"].get("avisos", []), *avisos_envio]
@@ -2407,11 +2412,14 @@ async def _texto_para_comprobar(token: str, entrada_id: int | None, sesion: Asyn
 
 def _con_cambio_de_agenda(propuestas: dict, cambio: dict | None) -> None:
     """Pone en `propuestas` lo que el documento cambia en la agenda («agenda.v1».cambio_propuesto) como `agenda_cambio`,
-    y el `evento_existente` que le corresponde: el que actualiza (las pestañas abiertas antes de esto lo vinculan en vez de
+    el `estado` con que nace el evento nuevo si la entidad concedió lo pedido, y el `evento_existente` que le corresponde: el que actualiza (las pestañas abiertas antes de esto lo vinculan en vez de
     crear otro); ninguno si hay que elegir o si no hay nada que suspender o cancelar. Pura."""
     if not cambio:
         return
     propuestas["agenda_cambio"] = cambio
+    if cambio.get("confirma") and cambio.get("accion") == "crear" and propuestas.get("evento"):
+        # La entidad concedió lo que el despacho pidió y la Agenda no tenía la actividad: nace confirmada (2026-12-11).
+        propuestas["evento"] = {**propuestas["evento"], "estado": "confirmado"}
     objetivo = cambio.get("objetivo") or None
     if cambio.get("accion") in ("actualizar", "nada") and objetivo:
         propuestas["evento_existente"] = {"id": objetivo["evento_id"], "titulo": objetivo["titulo"], "inicio": objetivo["inicio"]}

@@ -75,7 +75,7 @@ export function Grupo({ titulo, children, accion }: { titulo: string; children: 
   return (
     <Box sx={{ pt: 2.25, '&:first-of-type': { pt: 0 } }}>
       <Box sx={{ display: 'flex', alignItems: 'baseline', gap: 1, pb: 0.25 }}>
-        <Typography sx={{ fontSize: 12.5, fontWeight: 600, color: 'text.secondary', letterSpacing: '.01em', flex: 1, minWidth: 0 }}>
+        <Typography sx={{ fontSize: 13, fontWeight: 600, color: 'text.secondary', letterSpacing: '.01em', flex: 1, minWidth: 0 }}>
           {titulo}
         </Typography>
         {accion}
@@ -91,7 +91,7 @@ export function PorConfirmar({ puntos }: { puntos: { clave: string; que: string;
   if (!puntos.length) return null
   return (
     <Box sx={{ mb: 1.5, borderRadius: 2, border: '1px solid', borderColor: bordeAviso(), bgcolor: PALETA.avisoFondo, px: 1.5, py: 1.25 }}>
-      <Typography sx={{ fontSize: 12.5, fontWeight: 600, color: PALETA.avisoOscuro, pb: 0.5 }}>
+      <Typography sx={{ fontSize: 13, fontWeight: 600, color: PALETA.avisoOscuro, pb: 0.5 }}>
         {puntos.length === 1 ? 'Falta confirmar un dato' : `Faltan confirmar ${puntos.length} datos`}
       </Typography>
       <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.5 }}>
@@ -104,7 +104,7 @@ export function PorConfirmar({ puntos }: { puntos: { clave: string; que: string;
                 ctx?.abrir(p.clave)
                 ctx?.raiz.current?.querySelector<HTMLElement>(`[data-dato="${p.clave}"]`)?.scrollIntoView({ block: 'nearest' })
               }}
-              sx={{ all: 'unset', cursor: 'pointer', fontSize: 13.5, fontWeight: 600, color: PALETA.avisoOscuro,
+              sx={{ all: 'unset', cursor: 'pointer', fontSize: 14, fontWeight: 600, color: PALETA.avisoOscuro,
                 textDecoration: 'underline', textDecorationThickness: 1, textUnderlineOffset: 2,
                 '&:hover': { textDecorationThickness: 2 }, '&:focus-visible': { outline: '2px solid', outlineOffset: 2 } }}
             >
@@ -215,7 +215,7 @@ export function Dato({
       {abierto && !soloLectura ? (
         <Box onKeyDown={teclas} sx={{ py: 0.75 }}>
           {control}
-          {nota && <Typography sx={{ fontSize: 12.5, color: 'text.secondary', pt: 0.5 }}>{nota}</Typography>}
+          {nota && <Typography sx={{ fontSize: 13, color: 'text.secondary', pt: 0.5 }}>{nota}</Typography>}
           {bajo}
         </Box>
       ) : (
@@ -234,7 +234,7 @@ export function Dato({
             '&:focus-visible': { outline: '2px solid', outlineColor: 'primary.main', outlineOffset: 1 },
           }}
         >
-          <Typography component="span" sx={{ fontSize: 12.5, color: 'text.secondary', lineHeight: 1.5, pt: { sm: 0.25 } }}>
+          <Typography component="span" sx={{ fontSize: 13, color: 'text.secondary', lineHeight: 1.5, pt: { sm: 0.25 } }}>
             {etiqueta}
           </Typography>
           <Box sx={{ minWidth: 0 }}>
@@ -248,7 +248,7 @@ export function Dato({
                 {vacio}
               </Typography>
             )}
-            {nota && <Typography component="span" sx={{ display: 'block', fontSize: 12.5, color: 'text.secondary', pt: 0.25 }}>{nota}</Typography>}
+            {nota && <Typography component="span" sx={{ display: 'block', fontSize: 13, color: 'text.secondary', pt: 0.25 }}>{nota}</Typography>}
           </Box>
         </Box>
       )}

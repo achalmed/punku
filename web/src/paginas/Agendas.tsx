@@ -30,8 +30,8 @@ import TextField from '@mui/material/TextField'
 import Typography from '@mui/material/Typography'
 import AddIcon from '@mui/icons-material/Add'
 import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline'
-import { ListaCatalogo, Marco, PALETA, api, confirmar } from '@qillqa/tiqsi'
-import { Segmentado, Vacio } from '../componentes/entradas/estilo'
+import { FICHA, FICHA_MENOR, FranjaTitulo, ListaCatalogo, Marco, PALETA, VacioFicha, api, confirmar } from '@qillqa/tiqsi'
+import { Segmentado } from '../componentes/entradas/estilo'
 import PedidosAgenda from '../componentes/agendas/PedidosAgenda'
 import AutoridadesAgenda from '../componentes/agendas/AutoridadesAgenda'
 import ContrasteAgenda from '../componentes/agendas/ContrasteAgenda'
@@ -80,13 +80,16 @@ export default function Agendas() {
         {agendas && !aid && <ListaDeAgendas agendas={agendas} alElegir={(id) => ir({ agenda: String(id), pestana: '' })} alCrear={(id) => { recargar(); ir({ agenda: String(id), pestana: 'regla' }) }} avisar={avisar} />}
         {aid > 0 && detalle && (
           <>
-            <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.25 }}>
-              <Typography variant="h6" sx={{ fontWeight: 700, lineHeight: 1.25 }}>{detalle.nombre}</Typography>
-              <Typography variant="body2" color="text.secondary">
-                {resumen ? resumenAgenda(resumen) : ''}{detalle.etiqueta ? ` · etiqueta «${detalle.etiqueta}»` : ''}
-              </Typography>
-            </Box>
-            <Segmentado<Pestana> valor={pestana} opciones={PESTANAS} alElegir={(v) => ir({ pestana: v === 'pedidos' ? '' : v })} etiqueta="Pestañas de la agenda" />
+            {/* La franja de título (el mosaico, 2026-12-13): la agenda con sus cifras y, a la derecha, sus pestañas. */}
+            <FranjaTitulo rotulo={detalle.anio ? `Agenda de pedidos · ${detalle.anio}` : 'Agenda de pedidos'} titulo={detalle.nombre}
+              nota={detalle.etiqueta ? `Etiqueta «${detalle.etiqueta}»` : undefined}
+              contexto={resumen ? [
+                { n: resumen.incluidos ?? 0, texto: 'pedidos', uno: 'pedido', siempre: true },
+                { n: resumen.posibles ?? 0, texto: 'por revisar', alPulsar: pestana === 'pedidos' ? undefined : () => ir({ pestana: '' }) },
+                { n: resumen.pronunciamientos ?? 0, texto: 'pronunciamientos', uno: 'pronunciamiento', siempre: true, alPulsar: pestana === 'autoridades' ? undefined : () => ir({ pestana: 'autoridades' }) },
+              ] : []}>
+              <Segmentado<Pestana> valor={pestana} opciones={PESTANAS} alElegir={(v) => ir({ pestana: v === 'pedidos' ? '' : v })} etiqueta="Pestañas de la agenda" />
+            </FranjaTitulo>
             {pestana === 'pedidos' && <PedidosAgenda agenda={detalle} vuelta={vuelta} alCambiar={recargar} avisar={avisar} />}
             {pestana === 'autoridades' && <AutoridadesAgenda agenda={detalle} vuelta={vuelta} alCambiar={recargar} avisar={avisar} />}
             {pestana === 'contraste' && <ContrasteAgenda agenda={detalle} vuelta={vuelta} alIrA={(p) => ir({ pestana: p })} />}
@@ -115,19 +118,26 @@ function ListaDeAgendas({ agendas, alElegir, alCrear, avisar }: {
   }
   return (
     <>
-      <Box sx={{ display: 'flex', alignItems: 'flex-end', gap: 1, flexWrap: 'wrap' }}>
-        <Box sx={{ flex: '1 1 260px' }}>
-          <Typography variant="h6" sx={{ fontWeight: 700 }}>Agendas de pedidos</Typography>
-          <Typography variant="body2" color="text.secondary">
-            Un asunto público con su tiempo: lo que piden gremios, organizaciones y entidades, y lo que dicen de ello las autoridades.
-          </Typography>
-        </Box>
-        <Button startIcon={<AddIcon />} onClick={() => setNueva({ nombre: '', anio: '', palabras: '' })} sx={{ minHeight: 44 }}>Nueva agenda</Button>
+      {/* La franja de título (el mosaico, 2026-12-13): cuántas agendas hay y lo que reúnen entre todas. */}
+      <FranjaTitulo titulo="Agendas de pedidos" vacio="Aún no hay agendas"
+        contexto={[
+          { n: agendas.length, texto: 'agendas', uno: 'agenda' },
+          { n: agendas.reduce((s, a) => s + (a.incluidos ?? 0), 0), texto: 'pedidos', uno: 'pedido' },
+          { n: agendas.reduce((s, a) => s + (a.posibles ?? 0), 0), texto: 'por revisar' },
+          { n: agendas.reduce((s, a) => s + (a.pronunciamientos ?? 0), 0), texto: 'pronunciamientos', uno: 'pronunciamiento' },
+        ]}>
+        <Button variant="contained" startIcon={<AddIcon />} onClick={() => setNueva({ nombre: '', anio: '', palabras: '' })} sx={{ minHeight: 44, borderRadius: 999, px: 2, whiteSpace: 'nowrap' }}>Nueva agenda</Button>
+      </FranjaTitulo>
+      <Typography variant="body2" color="text.secondary" sx={{ px: { xs: 0.5, sm: 1 } }}>
+        Un asunto público con su tiempo: lo que piden gremios, organizaciones y entidades, y lo que dicen de ello las autoridades.
+      </Typography>
+      <Box sx={{ ...FICHA, p: { xs: 1, sm: 1.5 } }}>
+        {agendas.length
+          ? <ListaCatalogo items={agendas.map((a) => ({ clave: String(a.id), titulo: a.nombre, descripcion: resumenAgenda(a), meta: a.anio || undefined }))}
+              alElegir={(i) => alElegir(Number(i.clave))} />
+          : <VacioFicha icono={<AddIcon />} titulo="Sin agendas" texto="Cree una para reunir los pedidos de un asunto."
+              accion={<Button variant="outlined" color="inherit" onClick={() => setNueva({ nombre: '', anio: '', palabras: '' })} sx={{ borderRadius: 999 }}>Nueva agenda</Button>} />}
       </Box>
-      {agendas.length
-        ? <ListaCatalogo items={agendas.map((a) => ({ clave: String(a.id), titulo: a.nombre, descripcion: resumenAgenda(a), meta: a.anio || undefined }))}
-            alElegir={(i) => alElegir(Number(i.clave))} />
-        : <Vacio titulo="Sin agendas" texto="Cree una para reunir los pedidos de un asunto." />}
       <Dialog open={Boolean(nueva)} onClose={() => setNueva(null)} fullWidth maxWidth="sm">
         <DialogTitle>Nueva agenda</DialogTitle>
         <DialogContent sx={{ display: 'flex', flexDirection: 'column', gap: 1.5, pt: '8px !important' }}>
@@ -189,7 +199,7 @@ function ReglaAgenda({ agenda, alGuardar, alRetirar, avisar }: { agenda: Detalle
       <Typography sx={{ fontWeight: 600, mt: 0.5 }}>Tipos de pedido</Typography>
       <Typography variant="body2" color="text.secondary" sx={{ mt: -1 }}>Cada uno con sus señales; lo que no encaja en ninguno va a «Otros pedidos».</Typography>
       {f.tipos.map((t, i) => (
-        <Box key={i} sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr auto', sm: '1fr 2fr auto' }, gap: 1, alignItems: 'start', p: 1.25, borderRadius: 2, bgcolor: 'background.paper', border: '1px solid', borderColor: 'divider' }}>
+        <Box key={i} sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr auto', sm: '1fr 2fr auto' }, gap: 1, alignItems: 'start', ...FICHA_MENOR, p: 1.5 }}>
           <TextField {...campo} label="Tipo" value={t.nombre} onChange={(e) => ponerTipo(i, 'nombre', e.target.value)} />
           <TextField {...campo} label="Señales (una por línea)" multiline minRows={2} maxRows={6} value={t.senales} onChange={(e) => ponerTipo(i, 'senales', e.target.value)}
             sx={{ gridColumn: { xs: '1 / -1', sm: 'auto' }, gridRow: { xs: 2, sm: 'auto' } }} />

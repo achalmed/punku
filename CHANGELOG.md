@@ -6,6 +6,66 @@ estado: activo
 
 ## [Unreleased]
 
+- **La Mesa de Partes, con su composición propia** (2026-12-13, el lenguaje del Inicio de Qillqa). En Recibidos, la franja
+  dice cuánto hay por atender y cuánto vencido; «Por atender» va en tinta con sus partes (nueva, en atención, vencidas)
+  y las demás cifras son teselas que filtran la lista. «Por agendar» y «para conocimiento» filtran ahora sobre lo que
+  sigue abierto (nueva y en atención), para que la cifra y las filas cuadren. Casos, Agendas y Analítica toman las
+  mismas superficies y estados vacíos.
+
+- **El recibido muestra todo lo suyo en los otros paneles** (2026-12-13): además del remitente en el Directorio, el
+  documento con que se responde (o el oficio de la casa que contesta) en Gestión documental, su actividad en la Agenda
+  y su tarea en Tareas, cada uno en el panel de su módulo.
+- **El remitente del recibido se ve en el Directorio** (2026-12-13): en la vista dividida, al abrir un recibido, el
+  panel del Directorio va a la ficha de su remitente, si está vinculado (`rutaDelRemitente` y `mostrarRelacionado` de
+  `web/src/componentes/entradas/apoyo.ts`).
+- **La cabecera de la ficha del recibido se recoge** (2026-12-13, Edison, con la ficha en un panel de la vista dividida:
+  «abajo no me queda mucho espacio para revisar»). Una flecha junto a cerrar deja el asunto en un renglón y oculta las
+  acciones, el aviso de Telegram y las versiones del PDF; la misma flecha los devuelve. Se recuerda en el aparato.
+- **«Nuevas» son las que acaban de llegar** (2026-12-13, Edison: «¿cuándo un recibido deja de ser nueva? Está
+  considerando muchos nuevos»). La cifra contaba el estado de fábrica, que solo cambia al asignar responsable, vincular
+  la respuesta o mover el recibido: 314 de 334, la mitad con más de un mes. Ahora cuenta lo que nadie ha tomado **y**
+  llegó en los últimos 7 días (`DIAS_NUEVA` y `desdeNuevas` de `web/src/componentes/entradas/apoyo.ts`), en la franja de
+  Recibidos y en la tarjeta del Inicio; lo anterior sin tomar sigue en «por atender». El estado guardado no cambia.
+- **Recibidos: el plazo de un vistazo, cifras que filtran y un tablero por estado** (2026-12-13).
+  El plazo se lee igual en la lista, el tablero y la ficha («vence en 3 días», «venció hace 4 días») con una barra fina
+  de lo consumido; el color aparece solo en lo vencido y lo que vence pronto. Sale de una función pura,
+  `lecturaPlazo` (`web/src/componentes/entradas/plazo.ts`, con pruebas), y se pinta con `BarraPlazo` (`Plazo.tsx`).
+  La franja de cifras gana el grupo «Ahora» (nuevas, en atención, vencidas, a mi cargo): cada cifra filtra la lista,
+  se quita de un toque y cuenta con el mismo listado, así que cuadra con las filas (`FranjaCifras.tsx`); al tocar una
+  cifra se quitan los demás filtros. «Lista | Tablero» abre el tablero de cuatro columnas (`TableroRecibidos.tsx`):
+  una tarjeta se arrastra solo a los estados que le corresponden (`tablero.ts`, con pruebas), la columna de destino
+  se marca y el aviso trae «Deshacer»; mientras queden documentos por cargar, la cuenta de cada columna lo dice con un «+»; con el dedo no hay arrastre, se mueve por el menú «Mover a». El título lleva
+  su línea de contexto («N por atender · M vencidos»), que pasa a una franja fina cuando el panel es angosto (vista
+  dividida, celular). La lista se relee cuando llega la lectura viva del servidor. Barrido del módulo: letras a la
+  escala (13 y 14 px) y botones de texto con 24 px de alto.
+
+- **Casos: la lista de fichas se recoge** (2026-12-13) para dejarle todo el ancho a la ficha abierta, con el asa y el
+  riel comunes de Tiqsi; se recuerda en el equipo (`web/src/paginas/Casos.tsx`).
+
+- **Notas adhesivas en el recibido** (2026-12-13). Un icono en la barra del recibido, con el número de notas, abre los
+  apuntes pegados a él: de cada quien o compartidos, sin tocar el registro. Es la pieza común de Tiqsi
+  (`@qillqa/tiqsi/adhesivas`) y las guarda el anfitrión; con la Mesa sola no aparece (`DetalleEntrada.tsx`).
+
+- **Un recibido que concede la reunión pedida la lleva a la Agenda ya confirmada** (2026-12-11, Edison: «no es
+  solicitud, es reunión confirmada a nuestro documento»). Si el recibido responde con seguridad a un documento del
+  despacho y lo concede (respuesta «autoriza» o «confirma»; o sin tipo, cuando el nuestro pedía la reunión), la
+  actividad va a la Agenda con `responde_a` y `confirma` (`registro.actividad_de_respuesta`): se confirma la que el
+  documento dejó por confirmar o, si no hay ninguna, nace confirmada. La ventana lo dice antes de registrar («La
+  entidad la confirma…»). Lo que niega, deriva o pide plazo sigue igual, por confirmar.
+- **Recibidos: la lista y el visor se ocultan** (2026-12-11, Edison: «ocultar y mostrar secciones… en todos los módulos»): con un recibido abierto, la lista de la izquierda se
+  recoge, y el visor de la derecha se oculta aparte (el PDF vuelve entonces a la ficha).
+  Cada elección se recuerda en el equipo; la pieza común es `usePanelRecogido`, `BotonRecoger` y `PestanaPanel` de Tiqsi
+  (`tiqsi/web/src/recoger.tsx`). Solo en escritorio.
+- **Las listas se abren al lado y se arrastran entre paneles** (2026-12-11, Edison: «revise los demás módulos»). Los accesos que abren un recibido o un caso (resumen, analítica, «responde a», casos)
+  declaran su destino con `data-ruta`: en la vista dividida de Qillqa se arrastran a otro panel y, con los paneles
+  enlazados, se abren en el de al lado (el mecanismo, en `qillqa/frontend/src/entrePaneles.ts`).
+- **Atrás ya no vuelve a abrir la ficha que se acaba de cerrar** (2026-12-09, al ensayar la Mini App de Telegram).
+  La ficha de un recibido vive en la dirección (`?ver=32`), y cerrarla APILABA la dirección sin `ver` encima: quien
+  llegaba por un enlace directo, que es lo que escribe el bot en cada «Abrir en Qillqa», la cerraba con Atrás y el
+  siguiente Atrás la abría otra vez, sin fin. Dentro de Telegram ese botón es la forma de salir, así que no se salía
+  nunca; en la web pasaba lo mismo con el Atrás del navegador tras cerrar con la X. Ahora abrir una ficha apila y
+  cerrarla reemplaza (`apilaEntrada`, `web/src/componentes/entradas/historialFicha.ts`). Queda un Atrás que no
+  cambia la pantalla cuando la ficha se abrió desde la lista: la ficha deja dos entradas, la suya y la del diálogo.
 - **Las fichas de caso se buscan como los recibidos** (2026-12-09, Edison, repasando qué buscadores quedaban:
   «¿y de los demás módulos también?»). El de Fichas de caso era el más tosco de todos: metía TODO lo escrito dentro
   de un solo `%…%`, así que «mina apurimac» no hallaba nada si las dos palabras no estaban pegadas y en ese orden, y

@@ -473,7 +473,7 @@ export default function FichaCaso({ id, soloLectura, alCambiar, alAvisar, alCerr
                   <Typography variant="body2" sx={{ fontWeight: 600 }}>{a.perfil_etiqueta}</Typography>
                   <Typography {...lineaTenue}>{[a.estado === 'aplicado' ? 'llevado a la ficha' : a.estado, fechaHora(a.creado_en), a.usuario].filter(Boolean).join(' · ')}</Typography>
                   {a.resumen && <Typography variant="caption" component="div" sx={{ whiteSpace: 'pre-wrap', mt: 0.25 }}>{a.resumen}</Typography>}
-                  {a.entrada_id && <Link component="button" variant="caption" onClick={() => navegar(`/recibidos?ver=${a.entrada_id}`)}>Ver el documento</Link>}
+                  {a.entrada_id && <Link component="button" variant="caption" data-ruta={`/recibidos?ver=${a.entrada_id}`} onClick={() => navegar(`/recibidos?ver=${a.entrada_id}`)}>Ver el documento</Link>}
                 </Box>
               ))}
             </>
