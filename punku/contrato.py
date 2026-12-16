@@ -50,7 +50,8 @@ def _remitente(e) -> dict:
 
 
 def _ficha(e, con_texto: bool = True) -> dict:
-    f = {"id": e.id, "asunto": e.asunto or "", "documento": e.documento or "", "nombre_original": e.nombre_original or "",
+    f = {"id": e.id, "registro": _registro(e), "asunto": e.asunto or "", "documento": e.documento or "",
+         "nombre_original": e.nombre_original or "",
          "std_numero": e.std_numero or "", "clase": e.clase, "via": e.via, "remitente": e.remitente or "",
          "remitente_cargo": e.remitente_cargo or "", "remitente_persona_id": e.remitente_persona_id,
          "remitente_institucion_id": e.remitente_institucion_id, "fecha": str(e.fecha_documento or e.fecha_recepcion or ""),

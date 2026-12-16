@@ -6,6 +6,9 @@ estado: activo
 
 ## [Unreleased]
 
+- **La ficha de «recibidos.v1» trae su número de registro** (2026-12-15): `registro` («REC-2026-00262»), para que
+  Gestión documental nombre el recibido en la revisión antes de numerar («Este oficio parece responder a REC-…»).
+
 - **La Mesa de Partes, con su composición propia** (2026-12-13, el lenguaje del Inicio de Qillqa). En Recibidos, la franja
   dice cuánto hay por atender y cuánto vencido; «Por atender» va en tinta con sus partes (nueva, en atención, vencidas)
   y las demás cifras son teselas que filtran la lista. «Por agendar» y «para conocimiento» filtran ahora sobre lo que
