@@ -19,3 +19,7 @@ export { default as EstadoTerritorio } from '../casos/EstadoTerritorio'
 export { default as TableroRegistros } from '../casos/TableroRegistros'
 // El laboratorio del Presupuesto (2026-11-12): los pedidos de articulado, el oficio a la Comisión y la ayuda memoria.
 export { default as LaboratorioPresupuesto } from '../casos/LaboratorioPresupuesto'
+// Compartir desde el celular (2026-12-16, Qillqa src/paginas/Compartir.tsx): un PDF o un Word compartido a Qillqa se
+// registra con la MISMA ventana de revisión de la Mesa de Partes, con los archivos ya cargados (nada se registra sin ver).
+export { default as SubirEntradas } from './SubirEntradas'
+export type { MiembroEquipo } from './apoyo'

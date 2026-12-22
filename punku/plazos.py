@@ -233,6 +233,12 @@ def situacion(e, hoy: str) -> str:
 
     if not _por_atender(e):
         return ""
+    # El evento que ya pasó no vence: ya no hay qué hacer (2026-12-16, Edison: «esa evento iba a ser el 14 y 15, ahora
+    # ya estamos 16 […] y sigue mandando mensajes a Telegram»). Antes, el día siguiente al evento la pasada lo daba por
+    # vencido —su límite era el propio día del evento— y avisaba antes de que `al_dia` (que corre cada `CADA` segundos
+    # como mucho) lo cerrara: siete avisos inútiles del 2026-12-01 al 16. Solo si una persona no lo reabrió a mano.
+    if getattr(e, "requiere_atencion_fijada", None) is None and evento_pasado(e, hoy):
+        return ""
     fecha, origen = limite(e)
     if not fecha:
         return ""

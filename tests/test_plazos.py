@@ -112,6 +112,24 @@ def test_vencida_demorada_o_por_vencer():
                origen_campos={"plazo": "pegado"}) == "vencida"
 
 
+def test_el_evento_que_paso_no_vence():
+    """2026-12-16: la invitación a un encuentro del 14 y 15 de diciembre, con el plazo de 2 días hábiles que puso la regla
+    (25 de noviembre), salió a Telegram como «VENCIÓ EL PLAZO SIN RESPUESTA (21 días)» la madrugada del 16."""
+    inv = dict(atencion="agendar", plazo="2026-11-25", fecha_documento="2026-11-20", fecha_recepcion="2026-11-23",
+               asunto="Invitación a la Gran Audiencia y al Encuentro Regional, a realizarse los días 14 y 15 de diciembre de 2026.")
+    assert plazos.limite(rec(**inv)) == ("2026-12-15", "evento")   # cuenta el día del evento, no el de la regla
+    assert plazos.situacion(rec(**inv), "2026-12-10") == ""
+    assert plazos.situacion(rec(**inv), "2026-12-14") == "por_vencer"
+    assert plazos.situacion(rec(**inv), "2026-12-15") == "por_vencer"   # el mismo día todavía se puede ir
+    assert plazos.situacion(rec(**inv), "2026-12-16") == ""             # pasó: ni vencido ni aviso
+    # Aunque el plazo lo fije el documento, pasado el evento no hay qué responder.
+    assert plazos.situacion(rec(**inv, origen_campos={"plazo": "pegado"}), "2026-12-16") == ""
+    # Una persona lo reabrió a mano («Requiere atención: Sí»): manda ella.
+    assert plazos.situacion(rec(**inv, requiere_atencion_fijada=True), "2026-12-16") == "vencida"
+    # La reunión pedida no es un evento: sigue vencida hasta que alguien decida.
+    assert plazos.situacion(rec(plazo="2026-11-25", asunto="Solicitamos audiencia el 1 de diciembre de 2026"), "2026-12-16") == "vencida"
+
+
 def test_el_limite_y_su_origen():
     assert plazos.limite(rec(plazo="2026-11-18")) == ("2026-11-18", "sugerido")
     assert plazos.limite(rec(plazo="2026-11-18", origen_campos={"plazo": "persona"})) == ("2026-11-18", "fijado")

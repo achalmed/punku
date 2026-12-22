@@ -52,6 +52,8 @@ import InfoOutlinedIcon from '@mui/icons-material/InfoOutlined'
 import { sinLaInicial } from '../componentes/entradas/registro'
 import { BotonRecoger, BotonRedondo, Desplazable, ElegirEntrada, FICHA, FICHA_MENOR, FiltrosFacetados, FranjaTitulo, Marco, PALETA, PestanaPanel, VacioFicha, api, avisoBreve, entrada, filaElegida, filaVelo, resumenFacetas, servicio, usePanelRecogido, type ConteosServidor, type Faceta, type Seleccion } from '@qillqa/tiqsi'
 import { hoyIso, textoDeMensaje, type MiembroEquipo } from '../componentes/entradas/apoyo'
+import EscaneosPorRevisar from '../componentes/entradas/EscaneosPorRevisar'
+import { escaneoDe } from '../componentes/entradas/escaneos'
 import SubirEntradas, { ADMITIDOS, ZonaSoltar, type PegadoEnSubida } from '../componentes/entradas/SubirEntradas'
 import DetalleEntrada from '../componentes/entradas/DetalleEntrada'
 import { apilaEntrada } from '../componentes/entradas/historialFicha'
@@ -241,6 +243,8 @@ function Entradas() {
   const [aviso, setAviso] = useState<Aviso | null>(null)
   const [soltados, setSoltados] = useState<File[]>([])
   const [subiendo, setSubiendo] = useState(false)
+  // El escaneo del teléfono con que se abre la ventana (2026-12-21; `?subir=1&escaneo=<id>` o el aviso de la página).
+  const [escaneo, setEscaneo] = useState<number | null>(null)
   // Entrada doble (fase 9.5): el pegado que acompaña a la subida (abrir la caja, o el texto del chat).
   const [pegado, setPegado] = useState<PegadoEnSubida | null>(null)
   const [anclaNuevo, setAnclaNuevo] = useState<HTMLElement | null>(null)
@@ -449,8 +453,10 @@ function Entradas() {
     const c = new URLSearchParams(consulta)
     c.delete('subir')
     c.delete('pegar')
+    c.delete('escaneo')
     setConsulta(c, { replace: true })
     setSoltados([])
+    setEscaneo(escaneoDe(consulta))
     if (mid) {
       textoDeMensaje(mid)
         .then((texto) => { setPegado({ abrir: true, texto }); setSubiendo(true) })
@@ -469,9 +475,10 @@ function Entradas() {
   const nombresCampanas = useMemo(() => campanas.map((c) => c.campana), [campanas])
   const hoy = hoyIso()
   const avisar = (tipo: Aviso['tipo'], texto: string) => setAviso({ tipo, texto })
-  const abrirSubida = (archivos: File[], conPegado: PegadoEnSubida | null = null) => {
+  const abrirSubida = (archivos: File[], conPegado: PegadoEnSubida | null = null, conEscaneo: number | null = null) => {
     if (soloLectura) return
     setSoltados(archivos)
+    setEscaneo(conEscaneo)
     setPegado(conPegado)
     setSubiendo(true)
   }
@@ -722,6 +729,7 @@ function Entradas() {
         sx={{ flex: 1, display: 'flex', flexDirection: 'column', gap: { xs: 1, md: 1.5 }, p: { xs: 1, sm: 1.5 }, minHeight: 0, position: 'relative', ...(ancha ? { height: `calc(100dvh - ${arriba}px)`, flex: 'none', overflow: 'hidden' } : {}) }}
       >
         {filtros}
+        {!soloLectura && !subiendo && <EscaneosPorRevisar version={version} alRegistrar={(id) => abrirSubida([], null, id)} />}
         <FranjaCifras filtros={{ desde, hasta, estado, atencion, sinAgendar, vencidas, demoradas, responde, propuesta, responsable }} ahora={ahora} version={version + movidas} poner={ponerVarios} alCambiar={refrescar} alAvisar={avisar} />
         {pedido && (
           <Box sx={{ ...FICHA_MENOR, overflow: 'hidden', flexShrink: 0, '& > *': { borderBottom: 0 } }}>
@@ -796,6 +804,7 @@ function Entradas() {
         abierto={subiendo}
         archivos={soltados}
         pegado={pegado}
+        escaneo={escaneo}
         equipo={equipo}
         campanas={nombresCampanas}
         alCerrar={() => setSubiendo(false)}

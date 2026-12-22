@@ -41,6 +41,7 @@ from punku import almacenamiento as almacen
 from punku import archivo as arch
 from punku import caducidad
 from punku import duplicados as dupl
+from punku import escaneos
 from punku import formatos
 from punku import identificadores as idents
 from punku import papelera
@@ -2964,7 +2965,7 @@ async def confirmar(
     from punku import descargas
 
     existentes = await _existentes(sesion)
-    creadas, duplicadas, por_token, nuevas, a_limpiar = [], [], {}, [], []
+    creadas, duplicadas, por_token, nuevas, a_limpiar, escaneados = [], [], {}, [], [], []
     for item in lote.items:
         # Lo que se buscará en Descargas, antes de que el registro lo saque de la espera (su tamaño acota la búsqueda).
         tokens = [(item.token, item.nombre), *[(a.token, a.nombre) for a in item.anexos if a.token != item.token]]
@@ -2977,7 +2978,9 @@ async def confirmar(
             por_token[item.token] = e.id
             nuevas.append(e)
             a_limpiar += en_espera
+            escaneados += [t for t, _ in tokens]
     await sesion.commit()
+    await escaneos.registrados(sesion, escaneados)   # lo escaneado con el teléfono deja de estar por revisar (2026-12-21)
     for e in nuevas:
         await despues_de_registrar(e, usuario.id)
         arch.ocr_despues(e.id)   # la capa de texto, en el mismo PDF, sin hacer esperar (2026-10-31)
@@ -3050,6 +3053,7 @@ async def sumar_en_espera(
     n = await _sumar_anexos(sesion, e, partes, usuario.id)
     punku_eventos.bitacora(sesion, usuario.id, "entradas", f"Recibido {e.id}: {n} anexo(s) sumados desde el registro")
     await sesion.commit()
+    await escaneos.registrados(sesion, [a.token for a in datos.archivos])
     await puertos.propagar(f"entrada:{e.id}")
     return {"id": e.id, "registro": arch.texto_registro(e.registro_anio, e.registro_numero) if e.registro_numero else "",
             "sumados": n, "archivos": await _archivos(sesion, e), "descargas": await _limpiar_descargas(a_limpiar)}
@@ -3095,7 +3099,14 @@ async def contacto_al_directorio(datos: ContactoEnRegistro, usuario: Usuario = D
     except ValueError as error:
         raise HTTPException(422, str(error)) from error
     if datos.accion == "vincular" and datos.actualizar_cargo and datos.cargo.strip() and r.get("persona_id"):
-        cambio = await puertos.actualizar_persona(r["persona_id"], {"cargo": datos.cargo.strip()}, usuario.id, "Mesa de Partes, registro")
+        try:
+            cambio = await puertos.actualizar_persona(r["persona_id"], {"cargo": datos.cargo.strip()}, usuario.id, "Mesa de Partes, registro")
+        except HTTPException as error:
+            if error.status_code != 409:
+                raise
+            # El contacto ya quedó vinculado: solo su cargo no cambió, y se dice por qué.
+            r["hecho"] = [*r["hecho"], f"su cargo no se cambió: {error.detail}"]
+            return r
         if "cargo" in (cambio.get("protegidos") or []):
             r["hecho"] = [*r["hecho"], "el cargo lo dicta su cuenta de Qillqa: no se cambió"]
         elif cambio.get("cambiados"):

@@ -102,11 +102,14 @@ def directorio():
 
 async def actualizar_persona(persona_id: int, cambios: dict, usuario_id: int, motivo: str) -> dict:
     """La ficha de la persona del directorio, al día con lo que dice un recibido (2026-11-08): solo cargo, celular, correo
-    y área; lo que dicta una cuenta no se toca. 503 sin directorio; 404 si la persona no existe."""
+    y área; lo que dicta una cuenta no se toca. 503 sin directorio; 404 si la persona no existe; 409 si el directorio no
+    lo admite (el cargo ya lo ocupa otra persona), con su motivo."""
     try:
         return await directorio().actualizar_persona(persona_id, cambios, usuario_id, motivo)
     except LookupError as error:
         raise HTTPException(404, str(error)) from error
+    except ValueError as error:
+        raise HTTPException(409, str(error)) from error
 
 
 def remitente_vigente(texto: str, cargo: str, persona: tuple[str, str] | None = None,

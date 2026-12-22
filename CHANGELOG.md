@@ -6,6 +6,26 @@ estado: activo
 
 ## [Unreleased]
 
+- **Escaneos del teléfono por revisar** (2026-12-21, Edison; Fase 13 de Qillqa, M2). La app de Android escanea un
+  documento en papel y deja su PDF en `POST /api/entradas/escaneos/subir` (`punku/escaneos.py`, tabla nueva
+  `escaneos_por_revisar`, que se crea sola al arrancar; los PDF, en `recibidos/.escaneos/`). Solo lo ve quien lo escaneó;
+  la cuenta de invitado no escanea. La ventana de registro se abre con él (`?subir=1&escaneo=<id>`) y lo lee por el camino
+  de cualquier archivo: ficha, duplicados y OCR. Repetir un envío no lo duplica, y lo ya registrado se reconoce. Sale al
+  registrarse, al descartarlo o a los 30 días; caben 50 por persona. En Recibidos, una línea recuerda lo que espera, en
+  cualquier equipo. «Escanear con el teléfono» sale solo si el anfitrión ofrece el servicio «telefono.escanear».
+
+- **Fotografiar páginas** (2026-12-19, Edison; Fase 13 de Qillqa, M1 paso 1). En «Registrar documentos recibidos», junto a
+  la zona de soltar, la cámara del celular toma una foto por página; las páginas se ordenan, se giran y se quitan, y al
+  terminar se arman en el equipo como UN PDF (`escaneo.ts`, sin dependencias: cada foto, orientada y acotada a 2200 px,
+  va tal cual como JPEG). Antes, tres fotos del mismo oficio entraban como un documento con dos anexos. El PDF sigue el
+  camino de cualquier escaneo: el servidor lee su ficha y le pone el texto (OCR). En la computadora, el mismo botón une
+  varias imágenes en un PDF.
+
+- **El evento que ya pasó no vence ni avisa** (2026-12-16, Edison: «ese encuentro ya no se puede agendar, ya pasó […] no
+  podemos llenar de mensajes el Telegram»). La madrugada siguiente a una invitación, la pasada la daba por vencida (su
+  límite era el propio día del evento) y avisaba antes de que la Agenda la cerrara: siete avisos inútiles del 1 al 16 de
+  diciembre. Ahora `plazos.situacion` calla ante el evento pasado, salvo que una persona lo haya reabierto a mano.
+
 - **La ficha de «recibidos.v1» trae su número de registro** (2026-12-15): `registro` («REC-2026-00262»), para que
   Gestión documental nombre el recibido en la revisión antes de numerar («Este oficio parece responder a REC-…»).
 

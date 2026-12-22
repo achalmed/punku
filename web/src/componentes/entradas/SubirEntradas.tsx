@@ -54,6 +54,8 @@ import { fichaDeLoLeido, ordenDeLlegada, principalDelEnvio } from './envio'
 import { DIRIGIDOS, VIAS, atencionDe, datosDe, fechaCorta, type Perteneciente, type Analizado, type DatosFicha, type EventoPropuesto, type FichaDeArchivo, type Parentesco, type PropuestasEntrada } from './modelo'
 import { ACEPTA, formatoLegible } from './ArchivosRecibido'
 import IngresoRegistro from './IngresoRegistro'
+import { BotonFotografiar } from './FotografiarPaginas'
+import { BotonEscanear } from './EscaneosPorRevisar'
 import RemitenteRegistro from './RemitenteRegistro'
 import FichaAnexo from './FichaAnexo'
 import AvisoPrevio from './AvisoPrevio'
@@ -276,12 +278,15 @@ export default function SubirEntradas({
   alCerrar,
   alTerminar,
   pegado = null,
+  escaneo = null,
 }: {
   abierto: boolean
   /** PDF ya elegidos (soltados sobre la página). */
   archivos: File[]
   /** Pegado que acompaña a esta subida: va a la primera ficha que se lea. */
   pegado?: PegadoEnSubida | null
+  /** El escaneo del teléfono por revisar con que se abre (2026-12-21): el servidor ya lo tiene, no se vuelve a subir. */
+  escaneo?: number | null
   equipo: MiembroEquipo[]
   campanas: string[]
   alCerrar: () => void
@@ -536,13 +541,18 @@ export default function SubirEntradas({
 
   const analizar = async (lista: File[]) => {
     if (!lista.length) return
+    const fd = new FormData()
+    lista.forEach((f) => fd.append('archivos', f))
+    await leer(() => subirArchivo<Analizado[]>('/api/entradas/analizar', fd))
+  }
+
+  /** Lo que el servidor lee de lo subido (o de un escaneo que ya tenía), a las filas de la ventana. */
+  const leer = async (pedir: () => Promise<Analizado[]>) => {
     setAnalizando(true)
     setError('')
     setResultado(null)
-    const fd = new FormData()
-    lista.forEach((f) => fd.append('archivos', f))
     try {
-      const r = await subirArchivo<Analizado[]>('/api/entradas/analizar', fd)
+      const r = await pedir()
       const p = pegadoPendiente.current
       let aLeer: { i: number; texto: string } | null = null
       // Fuera del actualizador (2026-11-03): React lo corre después, y `aLeer` quedaba vacío al mirarlo.
@@ -585,6 +595,7 @@ export default function SubirEntradas({
       pegadoPendiente.current = pegado
       api<{ disponible: boolean }>('/api/entradas/descargas').then((r) => setDescargasDisponible(r.disponible)).catch(() => setDescargasDisponible(false))
       void analizar(archivos)
+      if (escaneo) void leer(() => api<Analizado[]>(`/api/entradas/escaneos/${escaneo}/analizar`, { method: 'POST' }))
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [abierto])
@@ -1071,6 +1082,12 @@ export default function SubirEntradas({
           </Box>
         )}
         <ZonaSoltar compacta={filas.length > 0} alElegir={(f) => void analizar(f)} />
+        {/* Un documento en papel, con la cámara (2026-12-19): sus fotos llegan ya como un solo PDF. */}
+        <Box sx={{ display: 'flex', flexWrap: 'wrap', columnGap: 1, justifyContent: filas.length ? 'flex-start' : 'center' }}>
+          {/* El escáner de la app vuelve abriendo esta página de nuevo: solo se ofrece cuando no hay nada que perder. */}
+          {!filas.length && !analizando && !pegado && !respuestaAntes && <BotonEscanear />}
+          <BotonFotografiar compacto={filas.length > 0} alListo={(pdf) => void analizar([pdf])} />
+        </Box>
 
         {/* Varios archivos: un documento con sus anexos (por omisión) o documentos distintos. */}
         {validas.length > 1 && (

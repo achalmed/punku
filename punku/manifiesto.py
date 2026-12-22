@@ -30,6 +30,7 @@ from punku import api_analitica as analitica
 from punku import api_agendas as agendas
 from punku import api_casos as casos
 from punku import api_entradas as entradas
+from punku import api_escaneos as escaneos
 from punku import api_etiquetas as etiquetas
 from punku import api_hilo as hilo
 from punku import api_mesa_publica as mesa_publica
@@ -77,7 +78,9 @@ MANIFIESTO = Manifiesto(
     # El presupuesto (2026-11-12), con sus rutas fijas `/presupuesto/…`, también antes.
     # El caso completo y compartir (2026-11-14), antes que los recibidos por `/hilo/documento/…`; su enlace público, aparte.
     # Las agendas de pedidos (2026-11-18, `/agendas/…`), también antes.
-    routers=[presupuesto.router, agendas.router, casos.router, analisis.router, analitica.router, etiquetas.router, hilo.router, entradas.router,
+    routers=[presupuesto.router, agendas.router, casos.router, analisis.router, analitica.router, etiquetas.router, hilo.router,
+             # Los escaneos del teléfono (2026-12-21, `/escaneos/…`), también antes.
+             escaneos.router, entradas.router,
              mesa_publica.router, mesa_virtual.router, hilo.router_publico],
     # Los prefijos con que se apaga (los del registro de módulos encendibles, servicios/modulos.py).
     prefijos=("/api/entradas", "/api/mesa-virtual"), publico=True,

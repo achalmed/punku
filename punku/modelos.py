@@ -376,6 +376,25 @@ class PapeleraEntrada(BasePunku):
     eliminado_en: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), index=True)
 
 
+class EscaneoPorRevisar(BasePunku):
+    """Un documento en papel escaneado con el teléfono que aún no se registra (2026-12-21, punku/escaneos.py). Es de quien
+    lo escaneó: nadie más lo ve ni lo abre. Sale de aquí al registrarse, al descartarlo o a los `escaneos.DIAS` días."""
+
+    __tablename__ = "escaneos_por_revisar"
+    __table_args__ = (UniqueConstraint("usuario_id", "sha256", name="escaneos_por_revisar_unico"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    usuario_id: Mapped[int] = mapped_column(Integer)
+    # La huella del PDF: el envío que el teléfono repite porque no le llegó la respuesta es el mismo escaneo.
+    sha256: Mapped[str] = mapped_column(String(64), index=True)
+    nombre: Mapped[str] = mapped_column(String(300), default="")
+    # Relativa a la raíz documental: `recibidos/.escaneos/<cuenta>-<huella>.pdf`.
+    archivo: Mapped[str] = mapped_column(Text, default="")
+    bytes: Mapped[int] = mapped_column(Integer, default=0)
+    paginas: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    creado_en: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
 class MesaTramite(BasePunku):
     """Un documento presentado por la mesa de partes virtual."""
 
